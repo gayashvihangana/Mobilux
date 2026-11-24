@@ -5,7 +5,6 @@ import {
   type BillPayTo,
   type BillTicket,
 } from "@/lib/bill";
-import { statusLabel } from "@/lib/status";
 import { formatDate, formatPhoneIntl, formatTime } from "@/lib/utils";
 
 export type { BillTicket };
@@ -122,23 +121,6 @@ export function BillDocument({
           </div>
         </div>
 
-        {/* ── Receipt summary, once fully paid ─────────────── */}
-        {bill.isSettled ? (
-          <div className="mt-8 break-inside-avoid border-y border-neutral-200 py-4">
-            <p className="text-xl font-extrabold tracking-tight tabular-nums">
-              LKR {money(bill.paidTotal)} paid
-              {bill.paidDate ? ` on ${formatDate(bill.paidDate)}` : ""}
-            </p>
-            <p className="mt-0.5 text-neutral-500">
-              {bill.payments.length > 1
-                ? `In ${bill.payments.length} payments: ${[...new Set(bill.payments.map((p) => p.method))].join(", ")}`
-                : bill.payments[0]
-                  ? `Paid by ${bill.payments[0].method.toLowerCase()}`
-                  : null}
-            </p>
-          </div>
-        ) : null}
-
         {/* ── Who, what, when ───────────────────────────────── */}
         <div className="mt-8 mb-6 grid gap-6 @lg:grid-cols-3">
           <div>
@@ -149,14 +131,11 @@ export function BillDocument({
               <p className="break-all text-neutral-600">{ticket.customer.email}</p>
             ) : null}
           </div>
-          {show.device || show.status ? (
+          {show.device ? (
             <div>
               <p className={LABEL}>Device</p>
-              {show.device ? <p className="mt-1 font-bold">{bill.deviceName}</p> : null}
+              <p className="mt-1 font-bold">{bill.deviceName}</p>
               <p className="text-neutral-600">Repair {ticket.ticketNumber}</p>
-              {show.status ? (
-                <p className="text-neutral-600">{statusLabel(ticket.status)}</p>
-              ) : null}
             </div>
           ) : (
             <div />
@@ -252,8 +231,8 @@ export function BillDocument({
             <span className="tabular-nums">{money(bill.total)}</span>
           </div>
           {bill.payments.map((p) => (
-            <div key={p.id} className="flex flex-col gap-1.5 text-neutral-600">
-              <div className="flex justify-between">
+            <div key={p.id} className="flex flex-col gap-1.5">
+              <div className="flex justify-between text-base font-extrabold">
                 <span>
                   {p.change > 0 && p.method === "Cash" ? "Cash received" : "Paid"} {formatDate(p.at)}
                   {p.change > 0 && p.method === "Cash" ? "" : ` · ${p.method}`}
@@ -261,7 +240,7 @@ export function BillDocument({
                 <span className="tabular-nums">{money(p.amount)}</span>
               </div>
               {p.change > 0 ? (
-                <div className="flex justify-between">
+                <div className="flex justify-between text-neutral-600">
                   <span>Change given</span>
                   <span className="tabular-nums">{money(p.change)}</span>
                 </div>
@@ -389,14 +368,10 @@ export function BillDocument({
           <p className="text-neutral-700">
             {shop.billMessage?.trim() || billQuote(shop.name)}
           </p>
-          <div className="mt-3 text-[11px] leading-relaxed">
-            <p className="font-bold text-neutral-600">Warranty terms</p>
-            <ul className="mt-1 list-disc space-y-0.5 pl-4">
-              {WARRANTY_TERMS.map((term) => (
-                <li key={term}>{term}</li>
-              ))}
-            </ul>
-          </div>
+          <p className="mt-3 text-[10.5px] leading-relaxed text-justify">
+            <b className="text-neutral-600">Warranty terms. </b>
+            {WARRANTY_TERMS}
+          </p>
         </div>
       </div>
     </div>

@@ -56,12 +56,8 @@ export function billQuote(shopName: string): string {
 // Warranty terms printed in the bill footer. There is no blanket warranty:
 // only items listed on the bill with a warranty period are covered, each
 // until the date shown beside it.
-export const WARRANTY_TERMS = [
-  "Only items with a warranty shown are covered, until the date beside them.",
-  "Not covered: water or physical damage, or repair by anyone else.",
-  "“Touch only” covers touch, not the display itself.",
-  "To claim, bring the device and this bill.",
-];
+export const WARRANTY_TERMS =
+  "Parts and workmanship are covered only where a warranty period is shown against an item on this bill, and only until the date stated. Where a display is marked \u201cTouch only\u201d, the cover is limited to the touch function and does not extend to the display panel itself. The warranty does not cover liquid or physical damage, including drops, cracks, bends and pressure marks, damage caused by misuse, or any device that has been opened or repaired by another party. Software faults and loss of data are not covered, so please keep a backup of your data. To make a claim, please bring the device together with this bill before the warranty ends.";
 
 // Canonical site URL (no trailing slash) for links in emails, QR codes,
 // sitemaps and Open Graph tags. A printed bill's QR code is generated from

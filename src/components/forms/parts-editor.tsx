@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { PartEntry } from "@/lib/parts";
 import { cn, formatLKR } from "@/lib/utils";
+import { SUPPLIER_LIST_ID, SupplierList } from "@/components/forms/supplier-list";
 
 type Row = { key: string; part: string; supplier: string; cost: string };
 
@@ -80,6 +81,7 @@ export function PartsEditor({
   return (
     <div className="space-y-2">
       <input type="hidden" name={name} value={JSON.stringify(filled)} />
+      <SupplierList />
       <div className="flex items-center justify-between gap-2">
         <Label className="flex items-center gap-2">
           <Package className="size-4 text-muted-foreground" /> {label}
@@ -108,6 +110,8 @@ export function PartsEditor({
             />
             <Input
               aria-label={`Supplier for part ${i + 1}`}
+              list={SUPPLIER_LIST_ID}
+              autoComplete="off"
               value={row.supplier}
               onChange={(e) => setRow(row.key, { supplier: e.target.value })}
               placeholder="e.g. Trans Asia Cellular"

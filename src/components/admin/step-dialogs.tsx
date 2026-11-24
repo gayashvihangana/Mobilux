@@ -17,6 +17,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { stepContext, type StepContext } from "@/lib/actions/tickets";
 import type { PartEntry } from "@/lib/parts";
 import { cn, formatLKR } from "@/lib/utils";
+import { SUPPLIER_LIST_ID, SupplierList } from "@/components/forms/supplier-list";
 
 // The windows behind the Diagnosed, Part arrived and Mark ready buttons.
 // Each collects what that step needs (what was found, what the parts cost,
@@ -349,6 +350,7 @@ export function PartArrivedDialog({
         </p>
       ) : (
         <div className="space-y-2">
+          <SupplierList />
           <div className="hidden grid-cols-[1fr_8rem_1fr_2.5rem] gap-2 text-xs font-bold text-muted-foreground sm:grid">
             <span>Part</span>
             <span className="text-right">Cost (LKR)</span>
@@ -371,6 +373,8 @@ export function PartArrivedDialog({
               />
               <Input
                 aria-label="Supplier"
+                list={SUPPLIER_LIST_ID}
+                autoComplete="off"
                 value={r.supplier}
                 onChange={(e) => set(i, { supplier: e.target.value })}
                 placeholder="Supplier"
