@@ -71,62 +71,73 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
       </Link>
 
       {/* ── Who they are ─────────────────────────────────────────── */}
-      <section className="flex flex-col gap-5 rounded-[28px] bg-card p-5 sm:flex-row sm:items-start sm:p-6">
-        <span className="grid size-16 shrink-0 place-items-center rounded-[20px] bg-primary/10 text-primary">
-          <Store className="size-8" />
-        </span>
-        <div className="min-w-0 flex-1 space-y-2">
-          <h1 className="font-display text-3xl leading-tight font-extrabold tracking-tight">{supplier.name}</h1>
-          <ul className="space-y-1 text-sm text-muted-foreground">
-            <li className="flex items-center gap-2">
-              <User className="size-4 shrink-0" />
-              {supplier.contactName || "No contact person saved"}
-            </li>
-            <li className="flex items-center gap-2">
-              <Phone className="size-4 shrink-0" />
-              {[supplier.phone, supplier.whatsapp && supplier.whatsapp !== supplier.phone ? `WhatsApp ${supplier.whatsapp}` : null]
-                .filter(Boolean)
-                .join(" · ") || "No phone saved"}
-            </li>
-            {supplier.address ? (
+      <section className="rounded-[28px] bg-card p-5 sm:p-6">
+        <div className="flex items-start gap-3.5 sm:gap-5">
+          <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary sm:size-16 sm:rounded-[20px]">
+            <Store className="size-6 sm:size-8" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h1 className="font-display text-2xl leading-tight font-extrabold tracking-tight break-words sm:text-3xl">
+              {supplier.name}
+            </h1>
+            <ul className="mt-1.5 space-y-1 text-sm text-muted-foreground">
               <li className="flex items-center gap-2">
-                <MapPin className="size-4 shrink-0" /> {supplier.address}
+                <User className="size-4 shrink-0" />
+                <span className="truncate">{supplier.contactName || "No contact person saved"}</span>
               </li>
-            ) : null}
-          </ul>
-          {supplier.notes ? (
-            <p className="rounded-2xl bg-secondary/60 px-3 py-2 text-sm whitespace-pre-wrap">{supplier.notes}</p>
-          ) : null}
-        </div>
-        <div className="flex flex-wrap gap-2 sm:flex-col sm:items-stretch">
-          {supplier.phone ? (
-            <Button asChild variant="secondary">
-              <a href={telHref(supplier.phone)}>
-                <Phone /> Call
-              </a>
-            </Button>
-          ) : null}
-          {chat ? (
-            <Button asChild variant="secondary" className="text-success">
-              <a href={chat} target="_blank" rel="noreferrer">
-                <MessageCircle /> WhatsApp
-              </a>
-            </Button>
-          ) : null}
+              <li className="flex items-center gap-2">
+                <Phone className="size-4 shrink-0" />
+                <span className="truncate">
+                  {[
+                    supplier.phone,
+                    supplier.whatsapp && supplier.whatsapp !== supplier.phone ? `WhatsApp ${supplier.whatsapp}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") || "No phone saved"}
+                </span>
+              </li>
+              {supplier.address ? (
+                <li className="flex items-start gap-2">
+                  <MapPin className="mt-0.5 size-4 shrink-0" /> <span>{supplier.address}</span>
+                </li>
+              ) : null}
+            </ul>
+          </div>
           <SupplierPageActions supplier={view} canDelete={can(user, "repair:delete")} />
         </div>
+        {supplier.notes ? (
+          <p className="mt-4 rounded-2xl bg-secondary/60 px-3 py-2 text-sm whitespace-pre-wrap">{supplier.notes}</p>
+        ) : null}
+        {supplier.phone || chat ? (
+          <div className="mt-4 flex gap-2 sm:max-w-md">
+            {supplier.phone ? (
+              <Button asChild variant="secondary" size="lg" className="flex-1">
+                <a href={telHref(supplier.phone)}>
+                  <Phone /> Call
+                </a>
+              </Button>
+            ) : null}
+            {chat ? (
+              <Button asChild variant="secondary" size="lg" className="flex-1 text-success">
+                <a href={chat} target="_blank" rel="noreferrer">
+                  <MessageCircle /> WhatsApp
+                </a>
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
       </section>
 
       {/* ── Numbers ──────────────────────────────────────────────── */}
-      <div className="grid grid-cols-3 gap-3">
+      <dl className="grid grid-cols-3 divide-x divide-border rounded-3xl bg-card py-4">
         <Stat icon={Wrench} label="Repairs" value={String(rows.length)} />
-        <Stat icon={Receipt} label="Spent with them" value={spent > 0 ? formatLKR(spent) : "—"} />
+        <Stat icon={Receipt} label="Spent" value={spent > 0 ? formatLKR(spent) : "—"} />
         <Stat icon={CalendarDays} label="Last bought" value={last ? formatDate(last) : "—"} />
-      </div>
+      </dl>
 
       <div className="grid gap-4 lg:grid-cols-5">
         {/* ── Repairs ────────────────────────────────────────────── */}
-        <section className="min-w-0 rounded-3xl bg-card p-5 sm:p-6 lg:col-span-3">
+        <section className="min-w-0 rounded-3xl bg-card p-4 sm:p-6 lg:col-span-3">
           <h2 className="font-display text-lg font-extrabold">Repairs with this shop</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             Every repair you bought parts from {supplier.name} for. Tap one to open it.
@@ -182,7 +193,7 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
         </section>
 
         {/* ── What they sell ─────────────────────────────────────── */}
-        <section className="min-w-0 rounded-3xl bg-card p-5 sm:p-6 lg:col-span-2">
+        <section className="min-w-0 rounded-3xl bg-card p-4 sm:p-6 lg:col-span-2">
           <h2 className="font-display text-lg font-extrabold">Parts they sell</h2>
           {view.offers.length === 0 ? (
             <p className="mt-4 rounded-2xl bg-secondary/50 px-4 py-6 text-center text-sm text-muted-foreground">
@@ -212,13 +223,13 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
 
 function Stat({ icon: Icon, label, value }: { icon: typeof Wrench; label: string; value: string }) {
   return (
-    <div className="flex min-w-0 items-center gap-3 rounded-3xl bg-card p-4">
-      <span className="hidden size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary sm:grid">
-        <Icon className="size-5" />
+    <div className="flex min-w-0 flex-col items-center gap-1 px-2 text-center sm:flex-row sm:justify-center sm:gap-3 sm:text-left">
+      <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+        <Icon className="size-[18px]" />
       </span>
       <div className="min-w-0">
-        <p className="truncate text-xs text-muted-foreground">{label}</p>
-        <p className="truncate font-display text-lg font-extrabold tabular-nums">{value}</p>
+        <dt className="truncate text-xs text-muted-foreground">{label}</dt>
+        <dd className="font-display text-sm font-extrabold tabular-nums sm:text-lg">{value}</dd>
       </div>
     </div>
   );

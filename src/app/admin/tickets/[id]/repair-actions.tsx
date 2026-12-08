@@ -6,11 +6,12 @@ import { toast } from "sonner";
 import {
   Ban,
   Ellipsis,
-  ExternalLink,
+  Link2,
   ListChecks,
   Pencil,
   Trash2,
   Undo2,
+  type LucideIcon,
 } from "lucide-react";
 import type { TicketStatus } from "@prisma/client";
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -99,15 +101,54 @@ export function MainAction({
   );
 }
 
-// "⋯": everything that is not the main action — edit, add a note or skip a
-// step, go back a step, cancel and delete — kept out of the way so the
-// screen has one obvious button.
+// "⋯": everything that is not the main action, kept out of the way so the
+// screen has one obvious button. Each choice has an icon tile and a line
+// saying what it does; the two that can't be taken back sit apart in red.
+
+type Tone = "neutral" | "primary" | "warning" | "destructive";
+const TILE: Record<Tone, string> = {
+  neutral: "bg-secondary text-foreground/70",
+  primary: "bg-primary/10 text-primary",
+  warning: "bg-warning-soft text-warning",
+  destructive: "bg-destructive/10 text-destructive",
+};
+
+function MenuChoice({
+  icon: Icon,
+  tone,
+  title,
+  hint,
+  danger = false,
+}: {
+  icon: LucideIcon;
+  tone: Tone;
+  title: string;
+  hint: string;
+  danger?: boolean;
+}) {
+  return (
+    <>
+      <span className={cn("grid size-9 shrink-0 place-items-center rounded-xl", TILE[tone])}>
+        <Icon className={cn("size-[18px]", tone === "destructive" ? "text-destructive" : "text-current")} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className={cn("block font-bold leading-tight", danger && "text-destructive")}>{title}</span>
+        <span className="mt-0.5 block truncate text-xs font-normal text-muted-foreground">{hint}</span>
+      </span>
+    </>
+  );
+}
+
+const CHOICE = "min-h-14 gap-3 py-2";
+
 export function RepairMenu({
   ticketId,
   ticketNumber,
   status,
   previous,
   deviceName,
+  trackLink,
+  canDelete,
   className,
 }: {
   ticketId: string;
@@ -116,6 +157,10 @@ export function RepairMenu({
   /** The step the repair was at before this one, from its timeline. */
   previous: TicketStatus | null;
   deviceName: string;
+  /** The customer's tracking link, to copy. */
+  trackLink: string;
+  /** Managers only: deleting a repair. */
+  canDelete: boolean;
   className?: string;
 }) {
   const [dialog, setDialog] = useState<
@@ -123,6 +168,7 @@ export function RepairMenu({
   >(null);
   const [pending, startTransition] = useTransition();
   const prev = status === "CANCELLED" ? null : previous;
+  const open = !TERMINAL.includes(status);
   const close = (open: boolean) => {
     if (!open) setDialog(null);
   };
@@ -139,6 +185,15 @@ export function RepairMenu({
       }
     });
 
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(trackLink);
+      toast.success("Tracking link copied. Paste it to the customer.");
+    } catch {
+      toast.error("Couldn't copy. Use the tracking link card further down.");
+    }
+  };
+
   return (
     <>
       <DropdownMenu>
@@ -147,40 +202,42 @@ export function RepairMenu({
             <Ellipsis />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-64">
-          <DropdownMenuItem asChild className="min-h-11">
+        <DropdownMenuContent align="end" sideOffset={8} className="w-[min(20rem,calc(100vw-2rem))]">
+          <DropdownMenuLabel className="px-2.5 pt-1.5 pb-2">
+            <span className="block truncate text-sm font-extrabold">{deviceName}</span>
+            <span className="block text-xs font-medium text-muted-foreground">{ticketNumber}</span>
+          </DropdownMenuLabel>
+
+          <DropdownMenuItem asChild className={CHOICE}>
             <Link href={`/admin/tickets/${ticketId}?edit=1#edit`}>
-              <Pencil /> Edit repair details
+              <MenuChoice icon={Pencil} tone="primary" title="Edit details" hint="Device, problem, parts and costs" />
             </Link>
           </DropdownMenuItem>
-          <DropdownMenuItem className="min-h-11" onSelect={() => setDialog("status")}>
-            <ListChecks /> Change status or add a note
-          </DropdownMenuItem>
-          {prev ? (
-            <DropdownMenuItem className="min-h-11" onSelect={() => setDialog("back")}>
-              <Undo2 /> Go back to {statusLabel(prev)}
+          {open ? (
+            <DropdownMenuItem className={CHOICE} onSelect={() => setDialog("status")}>
+              <MenuChoice icon={ListChecks} tone="primary" title="Change step or add a note" hint="Skip ahead, or update the customer" />
             </DropdownMenuItem>
           ) : null}
-          <DropdownMenuItem asChild className="min-h-11">
-            <Link href={`/bill/${ticketId}`} target="_blank">
-              <ExternalLink /> View bill
-            </Link>
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          {TERMINAL.includes(status) ? null : (
-            <DropdownMenuItem
-              className="min-h-11 text-destructive focus:text-destructive"
-              onSelect={() => setDialog("cancel")}
-            >
-              <Ban className="text-destructive" /> Cancel repair
+          {prev ? (
+            <DropdownMenuItem className={CHOICE} onSelect={() => setDialog("back")}>
+              <MenuChoice icon={Undo2} tone="warning" title={`Back to ${statusLabel(prev)}`} hint="Undo the last step, no message sent" />
             </DropdownMenuItem>
-          )}
-          <DropdownMenuItem
-            className="min-h-11 text-destructive focus:text-destructive"
-            onSelect={() => setDialog("delete")}
-          >
-            <Trash2 className="text-destructive" /> Delete repair
+          ) : null}
+          <DropdownMenuItem className={CHOICE} onSelect={copyLink}>
+            <MenuChoice icon={Link2} tone="neutral" title="Copy tracking link" hint="The customer's page for this repair" />
           </DropdownMenuItem>
+
+          {open || canDelete ? <DropdownMenuSeparator className="my-1.5" /> : null}
+          {open ? (
+            <DropdownMenuItem className={CHOICE} onSelect={() => setDialog("cancel")}>
+              <MenuChoice icon={Ban} tone="destructive" title="Cancel repair" hint="Stop the work and tell the customer" danger />
+            </DropdownMenuItem>
+          ) : null}
+          {canDelete ? (
+            <DropdownMenuItem className={CHOICE} onSelect={() => setDialog("delete")}>
+              <MenuChoice icon={Trash2} tone="destructive" title="Delete repair" hint="Removes it for good" danger />
+            </DropdownMenuItem>
+          ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
 

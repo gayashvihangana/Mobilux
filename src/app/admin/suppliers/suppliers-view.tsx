@@ -144,21 +144,22 @@ export function SuppliersView({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
+      <div className="flex items-start justify-between gap-3 sm:items-end">
+        <div className="min-w-0">
           <h1 className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl">Suppliers</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Where to get each part: quality, price, warranty and delivery. Only staff see this.
+            Where to get each part<span className="hidden sm:inline">: quality, price, warranty and delivery</span>. Only staff see this.
           </p>
         </div>
         <Button
           size="lg"
+          className="shrink-0 px-4"
           onClick={() => {
             setEditing(null);
             setOpen(true);
           }}
         >
-          <Plus /> Add supplier
+          <Plus /> Add<span className="hidden sm:inline"> supplier</span>
         </Button>
       </div>
 
@@ -267,7 +268,7 @@ export function SuppliersView({
             const chat = whatsappHref(s.whatsapp || s.phone || "", `Hi ${s.name}, `);
             const offers = part ? s.offers.filter((o) => partMatches(o.part, part)) : s.offers;
             return (
-              <article key={s.id} className="flex flex-col gap-3 rounded-[1.75rem] bg-card p-5">
+              <article key={s.id} className="flex flex-col gap-3 rounded-[1.75rem] bg-card p-4 sm:p-5">
                 <div className="flex items-start gap-3">
                   <Link
                     href={`/admin/suppliers/${s.id}`}
@@ -341,8 +342,8 @@ export function SuppliersView({
 
                 {s.notes ? <p className="text-sm whitespace-pre-wrap text-foreground/75">{s.notes}</p> : null}
 
-                <div className="mt-auto flex flex-wrap gap-2">
-                  <Button asChild variant="secondary" className="flex-1">
+                <div className="mt-auto flex gap-2">
+                  <Button asChild variant="secondary" className="min-w-0 flex-1">
                     <Link href={`/admin/suppliers/${s.id}`}>
                       {usage[s.id]?.repairs
                         ? `${usage[s.id].repairs} repair${usage[s.id].repairs === 1 ? "" : "s"}`
@@ -351,16 +352,16 @@ export function SuppliersView({
                     </Link>
                   </Button>
                   {s.phone ? (
-                    <Button asChild variant="secondary" className="flex-1">
-                      <a href={telHref(s.phone)}>
-                        <Phone /> Call
+                    <Button asChild variant="secondary" className="shrink-0 px-3 sm:flex-1">
+                      <a href={telHref(s.phone)} aria-label={`Call ${s.name}`}>
+                        <Phone /> <span className="hidden sm:inline">Call</span>
                       </a>
                     </Button>
                   ) : null}
                   {chat ? (
-                    <Button asChild variant="secondary" className="flex-1 text-success">
-                      <a href={chat} target="_blank" rel="noreferrer">
-                        <MessageCircle /> WhatsApp
+                    <Button asChild variant="secondary" className="shrink-0 px-3 text-success sm:flex-1">
+                      <a href={chat} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${s.name}`}>
+                        <MessageCircle /> <span className="hidden sm:inline">WhatsApp</span>
                       </a>
                     </Button>
                   ) : null}
