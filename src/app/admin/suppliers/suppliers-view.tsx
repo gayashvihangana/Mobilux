@@ -1,8 +1,10 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
 import {
+  ChevronRight,
   History,
   Loader2,
   MapPin,
@@ -14,6 +16,7 @@ import {
   Search,
   Store,
   Trash2,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,18 +27,20 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SupplierDialog } from "@/components/suppliers/supplier-dialog";
-import { addSuppliersFromRepairs, deleteSupplier } from "@/lib/actions/suppliers";
+import { addSuppliersFromRepairs, deleteSupplier, hideRepairShop } from "@/lib/actions/suppliers";
 import { partMatches, type RepairShop, type SupplierView } from "@/lib/suppliers";
 import { telHref, whatsappHref } from "@/lib/phone";
-import { cn, formatLKR } from "@/lib/utils";
+import { cn, formatDate, formatLKR } from "@/lib/utils";
 
 export function SuppliersView({
   initial,
   fromRepairs,
+  usage,
   canDelete,
 }: {
   initial: SupplierView[];
   fromRepairs: RepairShop[];
+  usage: Record<string, { repairs: number; last: string | null }>;
   canDelete: boolean;
 }) {
   const [suppliers, setSuppliers] = useState(initial);
@@ -97,6 +102,30 @@ export function SuppliersView({
           ? `${res.added[0].name} added. Use Edit to add their phone and details.`
           : `${res.added.length} suppliers added. Use Edit to add their phone and details.`,
       );
+    });
+  };
+
+  // Take an unwanted shop off "Shops from your repairs", with Undo.
+  const dismiss = (shop: RepairShop) => {
+    const before = waiting;
+    setWaiting((list) => list.filter((w) => w !== shop));
+    start(async () => {
+      const res = await hideRepairShop(shop.name);
+      if (!res.ok) {
+        setWaiting(before);
+        toast.error(res.error ?? "Couldn't remove it.");
+        return;
+      }
+      toast.success(`${shop.name} removed. It won't be suggested again.`, {
+        action: {
+          label: "Undo",
+          onClick: () =>
+            start(async () => {
+              const back = await hideRepairShop(shop.name, false);
+              if (back.ok) setWaiting((list) => (list.includes(shop) ? list : [...list, shop]));
+            }),
+        },
+      });
     });
   };
 
@@ -170,7 +199,7 @@ export function SuppliersView({
                 <h2 className="font-extrabold">Shops from your repairs</h2>
                 <p className="text-sm text-muted-foreground">
                   {waiting.length === 1 ? "1 shop" : `${waiting.length} shops`} named on past repairs, not on this list
-                  yet. Adding one saves the parts it supplied and the last price you paid.
+                  yet. Adding one saves the parts it supplied and the last price you paid. Tap ✕ to remove one you don't want.
                 </p>
               </div>
             </div>
@@ -204,6 +233,16 @@ export function SuppliersView({
                 >
                   {adding === w.name ? <Loader2 className="animate-spin" /> : <Plus />} Add
                 </Button>
+                <button
+                  type="button"
+                  aria-label={`Remove ${w.name}`}
+                  title="Not a supplier: remove"
+                  disabled={adding !== null}
+                  onClick={() => dismiss(w)}
+                  className="grid size-9 shrink-0 place-items-center rounded-xl text-muted-foreground hover:bg-card hover:text-destructive disabled:opacity-50"
+                >
+                  <X className="size-4" />
+                </button>
               </li>
             ))}
           </ul>
@@ -230,14 +269,26 @@ export function SuppliersView({
             return (
               <article key={s.id} className="flex flex-col gap-3 rounded-[1.75rem] bg-card p-5">
                 <div className="flex items-start gap-3">
-                  <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary">
+                  <Link
+                    href={`/admin/suppliers/${s.id}`}
+                    aria-hidden
+                    tabIndex={-1}
+                    className="grid size-11 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary"
+                  >
                     <Store className="size-5" />
-                  </span>
+                  </Link>
                   <div className="min-w-0 flex-1">
-                    <h2 className="text-lg leading-snug font-extrabold">{s.name}</h2>
+                    <h2 className="text-lg leading-snug font-extrabold">
+                      <Link href={`/admin/suppliers/${s.id}`} className="hover:underline">
+                        {s.name}
+                      </Link>
+                    </h2>
                     <p className="text-sm text-muted-foreground">
                       {[s.contactName, s.phone].filter(Boolean).join(" · ") || "No contact saved"}
                     </p>
+                    {usage[s.id]?.last ? (
+                      <p className="text-xs text-muted-foreground">Last bought {formatDate(usage[s.id].last!)}</p>
+                    ) : null}
                     {s.address ? (
                       <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
                         <MapPin className="size-3.5 shrink-0" /> {s.address}
@@ -290,7 +341,15 @@ export function SuppliersView({
 
                 {s.notes ? <p className="text-sm whitespace-pre-wrap text-foreground/75">{s.notes}</p> : null}
 
-                <div className="mt-auto flex gap-2">
+                <div className="mt-auto flex flex-wrap gap-2">
+                  <Button asChild variant="secondary" className="flex-1">
+                    <Link href={`/admin/suppliers/${s.id}`}>
+                      {usage[s.id]?.repairs
+                        ? `${usage[s.id].repairs} repair${usage[s.id].repairs === 1 ? "" : "s"}`
+                        : "Details"}
+                      <ChevronRight />
+                    </Link>
+                  </Button>
                   {s.phone ? (
                     <Button asChild variant="secondary" className="flex-1">
                       <a href={telHref(s.phone)}>

@@ -50,6 +50,24 @@ export function partsWithFallback(
   }));
 }
 
+// Older repairs saved one "parts cost" for the whole repair rather than a
+// cost on each part. When a repair has a single part and no cost on it, that
+// total is the part's cost; with several parts it can't be split, so they
+// stay without one.
+export function partsWithCosts(ticket: {
+  parts: Prisma.JsonValue | null;
+  partsUsed: string | null;
+  partsSupplier: string | null;
+  partsCost: Prisma.Decimal | number | string | null;
+}): PartEntry[] {
+  const list = partsWithFallback(ticket.parts, ticket.partsUsed, ticket.partsSupplier);
+  const total = ticket.partsCost == null ? 0 : Number(ticket.partsCost);
+  if (list.length === 1 && list[0].cost == null && Number.isFinite(total) && total > 0) {
+    return [{ ...list[0], cost: total }];
+  }
+  return list;
+}
+
 // "Display, Battery" — mirrored into RepairTicket.partsUsed so the legacy
 // bill line and older reads stay correct.
 export function partsSummary(list: PartEntry[]): string | null {
