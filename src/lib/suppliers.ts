@@ -88,3 +88,12 @@ export function partMatches(offerPart: string, needed: string): boolean {
 export function sameName(a: string, b: string) {
   return norm(a) === norm(b);
 }
+
+/** A shop named on past repairs but not on the Suppliers list yet. */
+export type RepairShop = {
+  name: string;
+  /** How many repairs it supplied parts for. */
+  repairs: number;
+  /** Parts it supplied, with the last price paid (null when none was saved). */
+  parts: { part: string; price: number | null }[];
+};

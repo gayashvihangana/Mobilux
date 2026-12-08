@@ -3,6 +3,8 @@
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
+  History,
+  Loader2,
   MapPin,
   MessageCircle,
   MoreHorizontal,
@@ -22,19 +24,23 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SupplierDialog } from "@/components/suppliers/supplier-dialog";
-import { deleteSupplier } from "@/lib/actions/suppliers";
-import { partMatches, type SupplierView } from "@/lib/suppliers";
+import { addSuppliersFromRepairs, deleteSupplier } from "@/lib/actions/suppliers";
+import { partMatches, type RepairShop, type SupplierView } from "@/lib/suppliers";
 import { telHref, whatsappHref } from "@/lib/phone";
 import { cn, formatLKR } from "@/lib/utils";
 
 export function SuppliersView({
   initial,
+  fromRepairs,
   canDelete,
 }: {
   initial: SupplierView[];
+  fromRepairs: RepairShop[];
   canDelete: boolean;
 }) {
   const [suppliers, setSuppliers] = useState(initial);
+  const [waiting, setWaiting] = useState(fromRepairs);
+  const [adding, setAdding] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [part, setPart] = useState<string | null>(null);
   const [editing, setEditing] = useState<SupplierView | null>(null);
@@ -73,6 +79,26 @@ export function SuppliersView({
     setSuppliers((list) =>
       [...list.filter((x) => x.id !== s.id), s].sort((a, b) => a.name.localeCompare(b.name)),
     );
+
+  // Put shops named on past repairs on the list ("*" adds them all).
+  const addFromRepairs = (names: string[], key: string) => {
+    setAdding(key);
+    start(async () => {
+      const res = await addSuppliersFromRepairs(names);
+      setAdding(null);
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      setSuppliers((list) => [...list, ...res.added].sort((a, b) => a.name.localeCompare(b.name)));
+      setWaiting((list) => list.filter((w) => !res.added.some((a) => a.name.toLowerCase() === w.name.toLowerCase())));
+      toast.success(
+        res.added.length === 1
+          ? `${res.added[0].name} added. Use Edit to add their phone and details.`
+          : `${res.added.length} suppliers added. Use Edit to add their phone and details.`,
+      );
+    });
+  };
 
   const remove = (s: SupplierView) => {
     if (!window.confirm(`Delete ${s.name} and the parts saved for them? This can't be undone.`)) return;
@@ -133,7 +159,59 @@ export function SuppliersView({
         ) : null}
       </div>
 
+      {waiting.length > 0 ? (
+        <section className="rounded-[1.75rem] bg-card p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-warning/15 text-warning">
+                <History className="size-5" />
+              </span>
+              <div>
+                <h2 className="font-extrabold">Shops from your repairs</h2>
+                <p className="text-sm text-muted-foreground">
+                  {waiting.length === 1 ? "1 shop" : `${waiting.length} shops`} named on past repairs, not on this list
+                  yet. Adding one saves the parts it supplied and the last price you paid.
+                </p>
+              </div>
+            </div>
+            {waiting.length > 1 ? (
+              <Button
+                variant="secondary"
+                disabled={adding !== null}
+                onClick={() => addFromRepairs(waiting.map((w) => w.name), "*")}
+              >
+                {adding === "*" ? <Loader2 className="animate-spin" /> : <Plus />} Add all {waiting.length}
+              </Button>
+            ) : null}
+          </div>
+          <ul className="mt-4 divide-y divide-border rounded-2xl bg-secondary/50 px-3">
+            {waiting.map((w) => (
+              <li key={w.name} className="flex items-center gap-3 py-2.5">
+                <div className="min-w-0 flex-1">
+                  <p className="font-bold">{w.name}</p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {w.repairs === 1 ? "1 repair" : `${w.repairs} repairs`}
+                    {w.parts.length > 0
+                      ? ` · ${w.parts.map((p) => (p.price != null ? `${p.part} ${formatLKR(p.price)}` : p.part)).join(", ")}`
+                      : ""}
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={adding !== null}
+                  onClick={() => addFromRepairs([w.name], w.name)}
+                >
+                  {adding === w.name ? <Loader2 className="animate-spin" /> : <Plus />} Add
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       {suppliers.length === 0 ? (
+        waiting.length > 0 ? null : (
         <div className="rounded-[1.75rem] bg-card px-6 py-14 text-center">
           <Store className="mx-auto size-8 text-muted-foreground" />
           <p className="mt-3 font-bold">No suppliers yet</p>
@@ -141,6 +219,7 @@ export function SuppliersView({
             Add the shops you buy parts from, with what they sell, so anyone can order quickly.
           </p>
         </div>
+        )
       ) : shown.length === 0 ? (
         <p className="rounded-[1.75rem] bg-card px-6 py-14 text-center text-muted-foreground">No suppliers match.</p>
       ) : (

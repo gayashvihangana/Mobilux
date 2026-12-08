@@ -4,10 +4,13 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { actionPermission } from "@/lib/auth-guard";
 import { logAudit } from "@/lib/audit";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { parseParts } from "@/lib/parts";
 import {
   partMatches,
   sameName,
+  type RepairShop,
   type ShopForPart,
   type SupplierInput,
   type SupplierView,
@@ -179,4 +182,126 @@ export async function shopsForParts(parts: string[]): Promise<ShopForPart[]> {
       return true;
     })
     .sort((a, b) => a.part.localeCompare(b.part) || (a.price ?? Infinity) - (b.price ?? Infinity));
+}
+
+// ── Shops already named on repairs ──────────────────────────────────
+
+// Every shop typed on a repair's parts that isn't on the list yet, with the
+// parts it supplied and the last price paid for each. Newest repairs first,
+// so the first price seen for a part is the latest one.
+async function shopsOnRepairs(): Promise<RepairShop[]> {
+  const [listed, tickets, issues] = await Promise.all([
+    prisma.supplier.findMany({ select: { name: true } }),
+    prisma.repairTicket.findMany({
+      where: { OR: [{ parts: { not: Prisma.DbNull } }, { partsSupplier: { not: null } }] },
+      select: { parts: true, partsSupplier: true },
+      orderBy: { createdAt: "desc" },
+      take: 5000,
+    }),
+    prisma.repairIssue.findMany({
+      where: { parts: { not: Prisma.DbNull } },
+      select: { parts: true },
+      orderBy: { createdAt: "desc" },
+      take: 2000,
+    }),
+  ]);
+
+  const shops = new Map<string, RepairShop & { partKeys: Set<string> }>();
+  const shopFor = (raw: string | null | undefined) => {
+    const name = raw?.trim();
+    if (!name || name.length < 2) return null;
+    if (listed.some((l) => sameName(l.name, name))) return null;
+    const key = name.toLowerCase();
+    let s = shops.get(key);
+    if (!s) {
+      s = { name, repairs: 0, parts: [], partKeys: new Set() };
+      shops.set(key, s);
+    }
+    return s;
+  };
+  const addPart = (s: RepairShop & { partKeys: Set<string> }, part: string, cost: number | undefined) => {
+    const label = part.trim();
+    const k = label.toLowerCase();
+    if (!label || s.partKeys.has(k)) return;
+    s.partKeys.add(k);
+    s.parts.push({ part: label, price: cost != null && Number.isFinite(cost) && cost > 0 ? cost : null });
+  };
+
+  const readParts = (value: Prisma.JsonValue) => {
+    const touched = new Set<RepairShop>();
+    for (const p of parseParts(value)) {
+      const s = shopFor(p.supplier);
+      if (!s) continue;
+      touched.add(s);
+      addPart(s, p.part, p.cost);
+    }
+    return touched;
+  };
+
+  for (const t of tickets) {
+    const list = parseParts(t.parts);
+    const touched =
+      list.length > 0
+        ? readParts(t.parts)
+        : new Set(
+            (t.partsSupplier ?? "")
+              .split(",")
+              .map(shopFor)
+              .filter((s): s is NonNullable<typeof s> => s !== null),
+          );
+    touched.forEach((s) => (s.repairs += 1));
+  }
+  for (const i of issues) readParts(i.parts);
+
+  return [...shops.values()]
+    .map(({ partKeys: _unused, ...s }) => s)
+    .sort((a, b) => b.repairs - a.repairs || a.name.localeCompare(b.name));
+}
+
+/** Shops named on past repairs that aren't on the Suppliers list yet. */
+export async function suppliersFromRepairs(): Promise<RepairShop[]> {
+  if (!(await actionPermission("repair:write"))) return [];
+  return shopsOnRepairs();
+}
+
+/**
+ * Adds shops named on past repairs to the list, each with the parts it
+ * supplied and the last price paid. Contact details are added later with Edit.
+ */
+export async function addSuppliersFromRepairs(
+  names: string[],
+): Promise<{ ok: true; added: SupplierView[] } | { ok: false; error: string }> {
+  const actor = await actionPermission("repair:write");
+  if (!actor) return { ok: false, error: "Not authorized." };
+  const wanted = names.slice(0, 200);
+  const shops = (await shopsOnRepairs()).filter((s) => wanted.some((n) => sameName(n, s.name)));
+  if (shops.length === 0) return { ok: true, added: [] };
+
+  const added = await prisma.$transaction(async (tx) => {
+    const out = [];
+    for (const shop of shops) {
+      const supplier = await tx.supplier.create({
+        data: {
+          name: shop.name.slice(0, 120),
+          offers: {
+            create: shop.parts.slice(0, 60).map((p) => ({
+              part: p.part.slice(0, 80),
+              price: p.price,
+              notes: "Last price paid on a repair",
+            })),
+          },
+        },
+        include: { offers: { orderBy: OFFER_ORDER } },
+      });
+      await logAudit(tx, actor, "supplier.create", "Supplier", supplier.id, {
+        name: supplier.name,
+        from: "repairs",
+      });
+      out.push(toView(supplier));
+    }
+    return out;
+  });
+
+  revalidatePath("/admin/suppliers");
+  return { ok: true, added };
 }

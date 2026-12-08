@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { requirePermission } from "@/lib/auth-guard";
 import { can } from "@/lib/permissions";
-import { listSuppliers } from "@/lib/actions/suppliers";
+import { listSuppliers, suppliersFromRepairs } from "@/lib/actions/suppliers";
 import { SuppliersView } from "./suppliers-view";
 
 export const metadata: Metadata = {
@@ -13,6 +13,12 @@ export const metadata: Metadata = {
 // managers keep it up to date; only managers can delete a supplier.
 export default async function SuppliersPage() {
   const user = await requirePermission("repair:write");
-  const suppliers = await listSuppliers();
-  return <SuppliersView initial={suppliers} canDelete={can(user, "repair:delete")} />;
+  const [suppliers, fromRepairs] = await Promise.all([listSuppliers(), suppliersFromRepairs()]);
+  return (
+    <SuppliersView
+      initial={suppliers}
+      fromRepairs={fromRepairs}
+      canDelete={can(user, "repair:delete")}
+    />
+  );
 }
