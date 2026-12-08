@@ -4,6 +4,7 @@ import { actionUser } from "@/lib/auth-guard";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { parseParts } from "@/lib/parts";
+import { hiddenSupplierNames } from "@/lib/actions/suppliers";
 
 // The brands and models this shop has saved on repairs, so a model typed in
 // once (a new "Galaxy S27") is offered in the Model box next time. Only the
@@ -29,8 +30,9 @@ export async function deviceSuggestions(): Promise<
 export async function supplierSuggestions(): Promise<string[]> {
   const user = await actionUser();
   if (!user || user.role === "CUSTOMER") return [];
-  const [listed, tickets, issues] = await Promise.all([
+  const [listed, hidden, tickets, issues] = await Promise.all([
     prisma.supplier.findMany({ select: { name: true } }),
+    hiddenSupplierNames(),
     prisma.repairTicket.findMany({
       where: { OR: [{ parts: { not: Prisma.DbNull } }, { partsSupplier: { not: null } }] },
       select: { parts: true, partsSupplier: true },
@@ -44,9 +46,10 @@ export async function supplierSuggestions(): Promise<string[]> {
     }),
   ]);
   const seen = new Map<string, string>();
+  const removed = new Set(hidden.map((h) => h.trim().toLowerCase()));
   const add = (name: string | null | undefined) => {
     const v = name?.trim();
-    if (v && !seen.has(v.toLowerCase())) seen.set(v.toLowerCase(), v);
+    if (v && !removed.has(v.toLowerCase()) && !seen.has(v.toLowerCase())) seen.set(v.toLowerCase(), v);
   };
   // The Suppliers page list first, then names typed on past repairs.
   listed.forEach((s) => add(s.name));

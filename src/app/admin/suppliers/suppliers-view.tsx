@@ -14,6 +14,7 @@ import {
   Search,
   Store,
   Trash2,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,7 +25,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SupplierDialog } from "@/components/suppliers/supplier-dialog";
-import { addSuppliersFromRepairs, deleteSupplier } from "@/lib/actions/suppliers";
+import { addSuppliersFromRepairs, deleteSupplier, hideRepairShop } from "@/lib/actions/suppliers";
 import { partMatches, type RepairShop, type SupplierView } from "@/lib/suppliers";
 import { telHref, whatsappHref } from "@/lib/phone";
 import { cn, formatLKR } from "@/lib/utils";
@@ -100,6 +101,30 @@ export function SuppliersView({
     });
   };
 
+  // Take an unwanted shop off "Shops from your repairs", with Undo.
+  const dismiss = (shop: RepairShop) => {
+    const before = waiting;
+    setWaiting((list) => list.filter((w) => w !== shop));
+    start(async () => {
+      const res = await hideRepairShop(shop.name);
+      if (!res.ok) {
+        setWaiting(before);
+        toast.error(res.error ?? "Couldn't remove it.");
+        return;
+      }
+      toast.success(`${shop.name} removed. It won't be suggested again.`, {
+        action: {
+          label: "Undo",
+          onClick: () =>
+            start(async () => {
+              const back = await hideRepairShop(shop.name, false);
+              if (back.ok) setWaiting((list) => (list.includes(shop) ? list : [...list, shop]));
+            }),
+        },
+      });
+    });
+  };
+
   const remove = (s: SupplierView) => {
     if (!window.confirm(`Delete ${s.name} and the parts saved for them? This can't be undone.`)) return;
     start(async () => {
@@ -170,7 +195,7 @@ export function SuppliersView({
                 <h2 className="font-extrabold">Shops from your repairs</h2>
                 <p className="text-sm text-muted-foreground">
                   {waiting.length === 1 ? "1 shop" : `${waiting.length} shops`} named on past repairs, not on this list
-                  yet. Adding one saves the parts it supplied and the last price you paid.
+                  yet. Adding one saves the parts it supplied and the last price you paid. Tap ✕ to remove one you don't want.
                 </p>
               </div>
             </div>
@@ -204,6 +229,16 @@ export function SuppliersView({
                 >
                   {adding === w.name ? <Loader2 className="animate-spin" /> : <Plus />} Add
                 </Button>
+                <button
+                  type="button"
+                  aria-label={`Remove ${w.name}`}
+                  title="Not a supplier: remove"
+                  disabled={adding !== null}
+                  onClick={() => dismiss(w)}
+                  className="grid size-9 shrink-0 place-items-center rounded-xl text-muted-foreground hover:bg-card hover:text-destructive disabled:opacity-50"
+                >
+                  <X className="size-4" />
+                </button>
               </li>
             ))}
           </ul>

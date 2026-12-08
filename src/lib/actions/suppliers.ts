@@ -7,6 +7,7 @@ import { logAudit } from "@/lib/audit";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { parseParts } from "@/lib/parts";
+import { getSetting, setSetting } from "@/lib/settings";
 import {
   partMatches,
   sameName,
@@ -143,8 +144,13 @@ export async function deleteSupplier(id: string): Promise<{ ok: boolean; error?:
 /** Names of the suppliers on the list, to spot a new one being typed. */
 export async function supplierListNames(): Promise<string[]> {
   if (!(await actionPermission("repair:write"))) return [];
-  const rows = await prisma.supplier.findMany({ select: { name: true }, orderBy: { name: "asc" } });
-  return rows.map((r) => r.name);
+  const [rows, hidden] = await Promise.all([
+    prisma.supplier.findMany({ select: { name: true }, orderBy: { name: "asc" } }),
+    hiddenRepairShops(),
+  ]);
+  // Shops someone removed from "Shops from your repairs" count as known, so
+  // typing one again doesn't ask to add it.
+  return [...rows.map((r) => r.name), ...hidden];
 }
 
 /** Shops that sell the parts a repair needs, cheapest first within each part. */
@@ -186,12 +192,43 @@ export async function shopsForParts(parts: string[]): Promise<ShopForPart[]> {
 
 // ── Shops already named on repairs ──────────────────────────────────
 
+// Shops removed from "Shops from your repairs", so they aren't offered again.
+const HIDDEN_KEY = "suppliers_hidden_from_repairs";
+
+async function hiddenRepairShops(): Promise<string[]> {
+  try {
+    const list = JSON.parse((await getSetting(HIDDEN_KEY)) ?? "[]");
+    return Array.isArray(list) ? list.filter((n): n is string => typeof n === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Removes a shop from "Shops from your repairs" (or, with hide false, brings it back). */
+export async function hideRepairShop(name: string, hide = true): Promise<{ ok: boolean; error?: string }> {
+  if (!(await actionPermission("repair:write"))) return { ok: false, error: "Not authorized." };
+  const clean = name.trim().slice(0, 120);
+  if (!clean) return { ok: false, error: "No shop name." };
+  const list = (await hiddenRepairShops()).filter((n) => !sameName(n, clean));
+  if (hide) list.push(clean);
+  await setSetting(HIDDEN_KEY, JSON.stringify(list.slice(-1000)));
+  revalidatePath("/admin/suppliers");
+  return { ok: true };
+}
+
+/** Shop names typed on repairs that someone removed, to leave out of suggestions. */
+export async function hiddenSupplierNames(): Promise<string[]> {
+  if (!(await actionPermission("repair:write"))) return [];
+  return hiddenRepairShops();
+}
+
 // Every shop typed on a repair's parts that isn't on the list yet, with the
 // parts it supplied and the last price paid for each. Newest repairs first,
 // so the first price seen for a part is the latest one.
 async function shopsOnRepairs(): Promise<RepairShop[]> {
-  const [listed, tickets, issues] = await Promise.all([
+  const [listed, hidden, tickets, issues] = await Promise.all([
     prisma.supplier.findMany({ select: { name: true } }),
+    hiddenRepairShops(),
     prisma.repairTicket.findMany({
       where: { OR: [{ parts: { not: Prisma.DbNull } }, { partsSupplier: { not: null } }] },
       select: { parts: true, partsSupplier: true },
@@ -211,6 +248,7 @@ async function shopsOnRepairs(): Promise<RepairShop[]> {
     const name = raw?.trim();
     if (!name || name.length < 2) return null;
     if (listed.some((l) => sameName(l.name, name))) return null;
+    if (hidden.some((h) => sameName(h, name))) return null;
     const key = name.toLowerCase();
     let s = shops.get(key);
     if (!s) {
