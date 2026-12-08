@@ -4,9 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { actionPermission } from "@/lib/auth-guard";
 import { logAudit } from "@/lib/audit";
-import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { parseParts } from "@/lib/parts";
+import { partPurchases } from "@/lib/supplier-usage";
 import { getSetting, setSetting } from "@/lib/settings";
 import {
   partMatches,
@@ -223,76 +222,39 @@ export async function hiddenSupplierNames(): Promise<string[]> {
 }
 
 // Every shop typed on a repair's parts that isn't on the list yet, with the
-// parts it supplied and the last price paid for each. Newest repairs first,
-// so the first price seen for a part is the latest one.
+// parts it supplied and the last price paid for each. Purchases come newest
+// first, so the first price seen for a part is the latest one.
 async function shopsOnRepairs(): Promise<RepairShop[]> {
-  const [listed, hidden, tickets, issues] = await Promise.all([
+  const [listed, hidden, purchases] = await Promise.all([
     prisma.supplier.findMany({ select: { name: true } }),
     hiddenRepairShops(),
-    prisma.repairTicket.findMany({
-      where: { OR: [{ parts: { not: Prisma.DbNull } }, { partsSupplier: { not: null } }] },
-      select: { parts: true, partsSupplier: true },
-      orderBy: { createdAt: "desc" },
-      take: 5000,
-    }),
-    prisma.repairIssue.findMany({
-      where: { parts: { not: Prisma.DbNull } },
-      select: { parts: true },
-      orderBy: { createdAt: "desc" },
-      take: 2000,
-    }),
+    partPurchases(),
   ]);
-
-  const shops = new Map<string, RepairShop & { partKeys: Set<string> }>();
-  const shopFor = (raw: string | null | undefined) => {
-    const name = raw?.trim();
-    if (!name || name.length < 2) return null;
-    if (listed.some((l) => sameName(l.name, name))) return null;
-    if (hidden.some((h) => sameName(h, name))) return null;
+  const shops = new Map<string, RepairShop & { tickets: Set<string>; partKeys: Map<string, number> }>();
+  for (const b of purchases) {
+    const name = b.supplier;
+    if (name.length < 2) continue;
+    if (listed.some((l) => sameName(l.name, name)) || hidden.some((h) => sameName(h, name))) continue;
     const key = name.toLowerCase();
     let s = shops.get(key);
     if (!s) {
-      s = { name, repairs: 0, parts: [], partKeys: new Set() };
+      s = { name, repairs: 0, parts: [], tickets: new Set(), partKeys: new Map() };
       shops.set(key, s);
     }
-    return s;
-  };
-  const addPart = (s: RepairShop & { partKeys: Set<string> }, part: string, cost: number | undefined) => {
-    const label = part.trim();
-    const k = label.toLowerCase();
-    if (!label || s.partKeys.has(k)) return;
-    s.partKeys.add(k);
-    s.parts.push({ part: label, price: cost != null && Number.isFinite(cost) && cost > 0 ? cost : null });
-  };
-
-  const readParts = (value: Prisma.JsonValue) => {
-    const touched = new Set<RepairShop>();
-    for (const p of parseParts(value)) {
-      const s = shopFor(p.supplier);
-      if (!s) continue;
-      touched.add(s);
-      addPart(s, p.part, p.cost);
+    s.tickets.add(b.ticketId);
+    if (b.part === "Parts") continue; // old repairs that never named the part
+    const pk = b.part.toLowerCase();
+    const at = s.partKeys.get(pk);
+    if (at === undefined) {
+      s.partKeys.set(pk, s.parts.length);
+      s.parts.push({ part: b.part, price: b.cost });
+    } else if (s.parts[at].price == null && b.cost != null) {
+      // The latest repair had no price for it: use the newest one that did.
+      s.parts[at].price = b.cost;
     }
-    return touched;
-  };
-
-  for (const t of tickets) {
-    const list = parseParts(t.parts);
-    const touched =
-      list.length > 0
-        ? readParts(t.parts)
-        : new Set(
-            (t.partsSupplier ?? "")
-              .split(",")
-              .map(shopFor)
-              .filter((s): s is NonNullable<typeof s> => s !== null),
-          );
-    touched.forEach((s) => (s.repairs += 1));
   }
-  for (const i of issues) readParts(i.parts);
-
   return [...shops.values()]
-    .map(({ partKeys: _unused, ...s }) => s)
+    .map(({ tickets, partKeys: _keys, ...s }) => ({ ...s, repairs: tickets.size }))
     .sort((a, b) => b.repairs - a.repairs || a.name.localeCompare(b.name));
 }
 

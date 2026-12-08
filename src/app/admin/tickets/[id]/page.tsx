@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Mail, MessageCircle, Phone, Send, X } from "lucide-react";
@@ -9,16 +8,17 @@ import { TrackingLink } from "@/components/tracking-link";
 import { trackUrl } from "@/lib/track-qr";
 import { StatusStepper } from "@/components/status-timeline";
 import { PhoneGlyph } from "@/components/admin/phone-glyph";
-import { JournalNote } from "@/components/journal-note";
 import { Button } from "@/components/ui/button";
 import { DEVICE_TYPES, isRewind, prevStatus, statusLabel } from "@/lib/status";
 import { parseReceivedItems } from "@/lib/received-items";
-import { parseParts, partsTotalCost, partsWithFallback } from "@/lib/parts";
+import { parseParts, partsTotalCost, partsWithCosts, partsWithFallback } from "@/lib/parts";
+import { normaliseItems, warrantyEndDate, type BillTicket } from "@/lib/bill";
 import { issueChip } from "@/lib/repair-issue";
 import { telHref, whatsappHref } from "@/lib/phone";
 import { fillMessage, getShopInfo } from "@/lib/settings";
 import { cn, formatDate, formatLKR } from "@/lib/utils";
 import { EditableStatusHistory } from "./editable-status-history";
+import { RepairDetails, type WarrantyLine } from "./repair-details";
 import { MainAction, RepairMenu } from "./repair-actions";
 import {
   AcceptTicketForm,
@@ -66,7 +66,7 @@ export default async function AdminTicketDetailPage({
 }) {
   const [{ id }, { created, edit }] = await Promise.all([params, searchParams]);
 
-  const [ticket, customers, shop] = await Promise.all([
+  const [ticket, customers, shop, supplierRows] = await Promise.all([
     prisma.repairTicket.findUnique({
       where: { id },
       include: {
@@ -84,8 +84,10 @@ export default async function AdminTicketDetailPage({
       orderBy: { name: "asc" },
     }),
     getShopInfo(),
+    prisma.supplier.findMany({ select: { id: true, name: true } }),
   ]);
   if (!ticket) notFound();
+  const supplierIds = Object.fromEntries(supplierRows.map((s) => [s.name.trim().toLowerCase(), s.id]));
 
   // Earlier repairs for the same person: the same account, or the same
   // phone number for walk-ins.
@@ -137,7 +139,28 @@ export default async function AdminTicketDetailPage({
     ticket.partsUsed,
     ticket.partsSupplier,
   );
+  // For reading: a single part with no cost of its own takes the repair's
+  // saved parts cost (older repairs only kept the total).
+  const partsShown = partsWithCosts(ticket);
   const chip = issueChip(ticket.issues, ticket.refunded);
+
+  // What the shop found while diagnosing: the latest note on that step.
+  const diagnosis =
+    ticket.statusUpdates.find((u) => u.status === "DIAGNOSING" && u.note?.trim())?.note ?? null;
+
+  // Each warranty on the bill, with the day it runs out.
+  const billDate = ticket.billGeneratedAt ?? ticket.completedAt ?? undefined;
+  const warranty: WarrantyLine[] = normaliseItems(ticket.billItems as BillTicket["billItems"], billDate)
+    .filter((i) => i.warranty)
+    .map((i) => ({ item: i.label, period: i.warranty as string, cover: i.cover, until: i.warrantyEnd }));
+  if (warranty.length === 0 && ticket.warrantyPeriod) {
+    warranty.push({
+      item: ticket.warrantyParts || "Repair",
+      period: ticket.warrantyPeriod,
+      cover: null,
+      until: billDate ? warrantyEndDate(billDate, ticket.warrantyPeriod) : null,
+    });
+  }
 
   // Issues carry the parts the shop bought to fix its own mistake — internal
   // only, so they're attached for the admin panel and never leave it.
@@ -367,7 +390,7 @@ export default async function AdminTicketDetailPage({
           <dl className="mt-3 space-y-2 text-[15px]">
             <MoneyRow label="Quoted to customer" value={quoted} />
             {billed !== null ? <MoneyRow label="Bill total" value={billed} /> : null}
-            {partsList.map((entry, i) => (
+            {partsShown.map((entry, i) => (
               <MoneyRow
                 key={`${entry.part}-${i}`}
                 label={[entry.part, entry.supplier].filter(Boolean).join(" · ")}
@@ -411,9 +434,9 @@ export default async function AdminTicketDetailPage({
         </section>
       </div>
 
-      {/* ── Everything else ─────────────────────────────────────── */}
-      <div className="grid gap-4 lg:grid-cols-5">
-        <div className="min-w-0 space-y-4 lg:col-span-3">
+      {/* ── Timeline and repair details, side by side ───────────── */}
+      <div className="grid items-start gap-4 lg:grid-cols-5">
+        <div className="min-w-0 lg:col-span-3">
           <section className="min-w-0 rounded-3xl bg-card p-5 sm:p-6">
             <h2 className="font-display text-lg font-extrabold">Timeline</h2>
             <p className="mt-1 mb-4 text-sm text-muted-foreground">
@@ -425,94 +448,34 @@ export default async function AdminTicketDetailPage({
               issues={ticket.issues}
             />
           </section>
-
-          <section className="space-y-4 rounded-3xl bg-card p-5 text-sm sm:p-6">
-            <h2 className="font-display text-lg font-extrabold">Repair record</h2>
-            <div>
-              <p className="text-muted-foreground">Problem</p>
-              <p className="mt-0.5 font-semibold">{ticket.issueTitle}</p>
-              {ticket.issueDescription ? (
-                <p className="mt-1 leading-relaxed whitespace-pre-wrap text-muted-foreground">
-                  {ticket.issueDescription}
-                </p>
-              ) : null}
-            </div>
-            {ticket.solution ? (
-              <div>
-                <p className="text-muted-foreground">Solution</p>
-                <p className="mt-0.5 leading-relaxed font-semibold whitespace-pre-wrap">
-                  {ticket.solution}
-                </p>
-              </div>
-            ) : null}
-            {ticket.duration ? (
-              <div>
-                <p className="text-muted-foreground">Time taken</p>
-                <p className="mt-0.5 font-semibold">{ticket.duration}</p>
-              </div>
-            ) : null}
-            {receivedItems.length > 0 ? (
-              <div>
-                <p className="text-muted-foreground">Came in with</p>
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {receivedItems.map((item, index) => (
-                    <span
-                      key={`${item.label}-${index}`}
-                      className="inline-flex items-center gap-1 rounded-full bg-secondary px-3 py-1.5"
-                    >
-                      <span className="font-semibold">{item.label}</span>
-                      {item.detail ? (
-                        <span className="text-muted-foreground">— {item.detail}</span>
-                      ) : null}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-            {ticket.photos.length > 0 ? (
-              <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
-                {ticket.photos.map((photo) => (
-                  <a
-                    key={photo}
-                    href={photo}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="relative aspect-square overflow-hidden rounded-xl"
-                  >
-                    <Image
-                      src={photo}
-                      alt="Device photo"
-                      fill
-                      sizes="150px"
-                      className="object-cover"
-                    />
-                  </a>
-                ))}
-              </div>
-            ) : null}
-            <div>
-              <p className="text-muted-foreground">Notes and lessons (only you see these)</p>
-              {ticket.adminNotes ? (
-                <div className="mt-1.5">
-                  <JournalNote text={ticket.adminNotes} />
-                </div>
-              ) : (
-                <Link
-                  href={editHref}
-                  className="inline-flex min-h-11 items-center font-bold text-primary underline-offset-4 hover:underline"
-                >
-                  Add a note
-                </Link>
-              )}
-            </div>
-          </section>
-
-          {!created ? (
-            <TrackingLink url={link} ticketNumber={ticket.ticketNumber} />
-          ) : null}
         </div>
+        <div className="min-w-0 lg:col-span-2">
+          <RepairDetails
+            deviceType={ticket.deviceType}
+            deviceLabel={deviceLabel}
+            deviceName={deviceName}
+            ticketNumber={ticket.ticketNumber}
+            receivedAt={ticket.createdAt}
+            finishedAt={ticket.completedAt}
+            duration={ticket.duration}
+            issueTitle={ticket.issueTitle}
+            issueDescription={ticket.issueDescription}
+            diagnosis={diagnosis}
+            solution={ticket.solution}
+            parts={partsShown}
+            supplierIds={supplierIds}
+            receivedItems={receivedItems}
+            warranty={warranty}
+            photos={ticket.photos}
+            adminNotes={ticket.adminNotes}
+            editHref={editHref}
+          />
+        </div>
+      </div>
 
-        <div className="min-w-0 space-y-4 lg:col-span-2">
+      {/* ── Everything else ─────────────────────────────────────── */}
+      <div className="grid gap-4 lg:grid-cols-5">
+        <div className="min-w-0 space-y-4 lg:col-span-3">
           <section className="min-w-0 rounded-3xl bg-card p-5 sm:p-6">
             <h2 className="font-display text-lg font-extrabold">Problem during repair</h2>
             <p className="mt-1 mb-4 text-sm text-muted-foreground">
@@ -526,6 +489,12 @@ export default async function AdminTicketDetailPage({
             />
           </section>
 
+          {!created ? (
+            <TrackingLink url={link} ticketNumber={ticket.ticketNumber} />
+          ) : null}
+        </div>
+
+        <div className="min-w-0 space-y-4 lg:col-span-2">
           <section className="min-w-0 rounded-3xl bg-card p-5 sm:p-6">
             <h2 className="font-display text-lg font-extrabold">Bill notes</h2>
             <p className="mt-1 mb-4 text-sm text-muted-foreground">
