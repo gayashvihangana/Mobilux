@@ -14,6 +14,7 @@ import {
   UserCog,
   Users,
   Wrench,
+  Store,
 } from "lucide-react";
 
 // Nav links are declared in server layouts, and a server component can't hand a
@@ -27,6 +28,7 @@ export const NAV_ICONS = {
   payments: CreditCard,
   products: Package,
   orders: ShoppingBag,
+  suppliers: Store,
   loyalty: Gift,
   reviews: Star,
   reports: BarChart3,

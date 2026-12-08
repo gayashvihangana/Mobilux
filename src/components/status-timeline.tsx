@@ -1,5 +1,20 @@
 import type { TicketStatus } from "@prisma/client";
-import { Check, TriangleAlert } from "lucide-react";
+import {
+  BadgeCheck,
+  CalendarCheck,
+  Check,
+  CircleX,
+  Globe,
+  Handshake,
+  Inbox,
+  type LucideIcon,
+  Package,
+  Pause,
+  ScanSearch,
+  TriangleAlert,
+  Wrench,
+} from "lucide-react";
+import type { ReactNode } from "react";
 import type { IssueSummary } from "@/lib/repair-issue";
 
 // Only what the timeline actually renders — deliberately not Prisma's full
@@ -38,6 +53,141 @@ const TIMELINE_PIPELINE: TicketStatus[] = [
   "COMPLETED",
   "PICKED_UP",
 ];
+
+/**
+ * Newest first. Two entries saved at the same moment (common in imported or
+ * demo data) fall back to the order of the steps, so "Received" sits above
+ * "Waiting for device" instead of flipping at random.
+ */
+export function newestFirst(
+  a: { at: Date; update?: { status: TicketStatus } },
+  b: { at: Date; update?: { status: TicketStatus } },
+) {
+  const byTime = b.at.getTime() - a.at.getTime();
+  if (byTime !== 0 || !a.update || !b.update) return byTime;
+  return TIMELINE_PIPELINE.indexOf(b.update.status) - TIMELINE_PIPELINE.indexOf(a.update.status);
+}
+
+// ── One row of the timeline ──────────────────────────────────────────
+// An icon tile in the step's colour (the same colours as the Repairs list),
+// a thin line down to the next row, then the step, its date and the note.
+// The step happening now gets a solid tile and a "Now" tag.
+
+type Tone = "neutral" | "warning" | "primary" | "success" | "destructive";
+
+const TILE: Record<Tone, string> = {
+  neutral: "bg-secondary text-foreground/70",
+  warning: "bg-warning-soft text-warning",
+  primary: "bg-primary/10 text-primary",
+  success: "bg-success/12 text-success",
+  destructive: "bg-destructive/10 text-destructive",
+};
+const SOLID: Record<Tone, string> = {
+  neutral: "bg-ink text-ink-foreground",
+  warning: "bg-warning text-white",
+  primary: "bg-primary text-primary-foreground",
+  success: "bg-success text-white",
+  destructive: "bg-destructive text-white",
+};
+
+const STEP_LOOK: Record<TicketStatus, { icon: LucideIcon; tone: Tone }> = {
+  SUBMITTED: { icon: Globe, tone: "warning" },
+  CONFIRMED: { icon: CalendarCheck, tone: "warning" },
+  RECEIVED: { icon: Inbox, tone: "neutral" },
+  DIAGNOSING: { icon: ScanSearch, tone: "neutral" },
+  AWAITING_PARTS: { icon: Package, tone: "warning" },
+  IN_PROGRESS: { icon: Wrench, tone: "primary" },
+  COMPLETED: { icon: BadgeCheck, tone: "success" },
+  READY_FOR_PICKUP: { icon: BadgeCheck, tone: "success" },
+  PICKED_UP: { icon: Handshake, tone: "neutral" },
+  CANCELLED: { icon: CircleX, tone: "destructive" },
+};
+
+export function stepLook(status: TicketStatus) {
+  return STEP_LOOK[status];
+}
+
+export function TimelineItem({
+  icon: Icon,
+  tone,
+  title,
+  date,
+  badge,
+  actions,
+  current = false,
+  upcoming = false,
+  withLine = true,
+  titleClassName,
+  children,
+}: {
+  icon: LucideIcon;
+  tone: Tone;
+  title: ReactNode;
+  date?: Date;
+  badge?: ReactNode;
+  /** e.g. the shop's edit / delete menu. */
+  actions?: ReactNode;
+  /** The step happening now: solid tile. */
+  current?: boolean;
+  /** A step still to come: dashed, faint tile. */
+  upcoming?: boolean;
+  withLine?: boolean;
+  titleClassName?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <li className="relative flex gap-3.5 pb-5 last:pb-0">
+      {withLine ? (
+        <span aria-hidden className="absolute top-11 bottom-0 left-5 w-px -translate-x-1/2 bg-border" />
+      ) : null}
+      <span
+        aria-hidden
+        className={cn(
+          "relative grid size-10 shrink-0 place-items-center rounded-xl",
+          upcoming
+            ? "border border-dashed border-border bg-card text-muted-foreground/60"
+            : current
+              ? cn(SOLID[tone], "shadow-sm")
+              : TILE[tone],
+        )}
+      >
+        <Icon className="size-[18px]" />
+      </span>
+      <div className="min-w-0 flex-1 pt-0.5">
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <p
+              className={cn(
+                "flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] leading-snug font-bold",
+                upcoming && "font-semibold text-muted-foreground",
+                titleClassName,
+              )}
+            >
+              {title}
+              {badge}
+            </p>
+            {date ? <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">{formatDateTime(date)}</p> : null}
+          </div>
+          {actions}
+        </div>
+        {children ? <div className="mt-1.5 space-y-1 text-sm leading-relaxed text-foreground/75">{children}</div> : null}
+      </div>
+    </li>
+  );
+}
+
+function Tag({ tone, children }: { tone: Tone | "muted"; children: ReactNode }) {
+  return (
+    <span
+      className={cn(
+        "rounded-full px-2 py-0.5 text-xs font-bold",
+        tone === "muted" ? "bg-secondary text-muted-foreground" : TILE[tone],
+      )}
+    >
+      {children}
+    </span>
+  );
+}
 
 // The dated rows the issues contribute to the vertical timeline, ready to be
 // merged with the real status updates by date. (A declined issue adds no
@@ -86,55 +236,27 @@ function IssueRow({
 }) {
   const reported = variant === "reported";
   return (
-    <li className="relative flex gap-4 pb-6 last:pb-0">
-      {withLine ? (
-        <span
-          className="absolute top-5 left-[7px] h-full w-0.5 bg-border"
-          aria-hidden
-        />
-      ) : null}
-      <span
-        className={cn(
-          "relative mt-1 grid size-4 shrink-0 place-items-center rounded-full",
-          reported ? "bg-warning/20 text-warning" : "bg-success/20 text-success",
-        )}
-      >
-        {reported ? (
-          <TriangleAlert className="size-3" />
-        ) : (
-          <Check className="size-3" />
-        )}
-      </span>
-      <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <p
-            className={cn(
-              "text-sm font-semibold",
-              reported ? "text-warning" : "text-success",
-            )}
-          >
-            {reported ? "Issue reported" : "Free fix agreed"}
+    <TimelineItem
+      icon={reported ? TriangleAlert : Check}
+      tone={reported ? "warning" : "success"}
+      title={reported ? "Issue reported" : "Free fix agreed"}
+      titleClassName={reported ? "text-warning" : "text-success"}
+      date={at}
+      withLine={withLine}
+    >
+      {reported ? (
+        <>
+          <p className="whitespace-pre-wrap">{issue.note}</p>
+          <p>
+            {issue.solution
+              ? `Proposed fix (free of charge): ${issue.solution}`
+              : "No fix was possible — a cancellation with a refund was offered."}
           </p>
-          <p className="text-xs text-muted-foreground">{formatDateTime(at)}</p>
-        </div>
-        {reported ? (
-          <>
-            <p className="mt-0.5 text-sm whitespace-pre-wrap text-muted-foreground">
-              {issue.note}
-            </p>
-            <p className="mt-0.5 text-sm text-muted-foreground">
-              {issue.solution
-                ? `Proposed fix (free of charge): ${issue.solution}`
-                : "No fix was possible — a cancellation with a refund was offered."}
-            </p>
-          </>
-        ) : (
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            The fix goes ahead free of charge — the repair continues.
-          </p>
-        )}
-      </div>
-    </li>
+        </>
+      ) : (
+        <p>The fix goes ahead free of charge — the repair continues.</p>
+      )}
+    </TimelineItem>
   );
 }
 
@@ -245,28 +367,16 @@ export function StatusStepper({
 export function PendingRow({ issuePending = false }: { issuePending?: boolean }) {
   if (!issuePending) return null;
   return (
-    <li className="relative flex gap-4 pb-6">
-      <span
-        className="absolute top-5 left-[7px] h-full w-0.5 bg-border"
-        aria-hidden
-      />
-      <span className="relative mt-1 grid size-4 shrink-0 place-items-center">
-        <span className="relative size-3 rounded-full border-2 border-warning bg-background" />
-      </span>
-      <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <p className="text-sm font-semibold text-warning">
-            Paused — issue reported
-          </p>
-          <span className="rounded-full border border-warning/30 bg-warning/10 px-2 py-0.5 text-xs font-medium text-warning">
-            Decision needed
-          </span>
-        </div>
-        <p className="mt-0.5 text-sm text-muted-foreground">
-          Work is on hold until the reported issue is decided.
-        </p>
-      </div>
-    </li>
+    <TimelineItem
+      icon={Pause}
+      tone="warning"
+      current
+      title="Paused — issue reported"
+      titleClassName="text-warning"
+      badge={<Tag tone="warning">Decision needed</Tag>}
+    >
+      <p>Work is on hold until the reported issue is decided.</p>
+    </TimelineItem>
   );
 }
 
@@ -287,23 +397,13 @@ export function entryDescription(
 // "Waiting" tag, so the customer can see the whole road ahead.
 function UpcomingRow({ status }: { status: TicketStatus }) {
   return (
-    <li className="relative flex gap-4 pb-6">
-      <span
-        className="absolute top-5 left-[7px] h-full w-0.5 bg-border"
-        aria-hidden
-      />
-      <span className="relative mt-1 size-4 shrink-0 rounded-full border-2 border-dashed border-muted-foreground/40 bg-background" />
-      <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <p className="text-sm font-medium text-muted-foreground">
-            {STATUS_META[status].label}
-          </p>
-          <span className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-xs font-medium text-muted-foreground">
-            Waiting
-          </span>
-        </div>
-      </div>
-    </li>
+    <TimelineItem
+      icon={STEP_LOOK[status].icon}
+      tone={STEP_LOOK[status].tone}
+      upcoming
+      title={STATUS_META[status].label}
+      badge={<Tag tone="muted">Waiting</Tag>}
+    />
   );
 }
 
@@ -366,9 +466,11 @@ export function StatusHistory({
       variant: e.variant,
       issue: e.issue,
     })),
-  ].sort((a, b) => b.at.getTime() - a.at.getTime());
+  ].sort(newestFirst);
 
   const issuePending = !!issues?.some((i) => i.status === "PENDING");
+  // The top status entry as shown (ties already put in step order).
+  const topUpdateId = rows.find((r) => r.kind === "update")?.key;
 
   return (
     <ol className="space-y-0">
@@ -390,60 +492,40 @@ export function StatusHistory({
           );
         }
         const update = row.update;
-        const meta = STATUS_META[update.status];
-        const latest = index === 0;
-        const isNow = update.id === updates[0]?.id && update.status === status;
+        const look = STEP_LOOK[update.status];
+        const isNow = update.id === topUpdateId && update.status === status;
         return (
-          <li key={row.key} className="relative flex gap-4 pb-6 last:pb-0">
-            {withLine ? (
-              <span
-                className="absolute top-5 left-[7px] h-full w-0.5 bg-border"
-                aria-hidden
-              />
+          <TimelineItem
+            key={row.key}
+            icon={look.icon}
+            tone={look.tone}
+            current={index === 0 && !issuePending}
+            title={statusLabel(update.status)}
+            date={update.createdAt}
+            badge={isNow && !TERMINAL.includes(update.status) ? <Tag tone="primary">Now</Tag> : null}
+            withLine={withLine}
+          >
+            <p className="whitespace-pre-wrap">
+              {publicView
+                ? entryDescription(update.status, isNow, ctx)
+                : (update.note ?? entryDescription(update.status, isNow, ctx))}
+            </p>
+            {update.photo && !publicView ? (
+              <a
+                href={update.photo}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-2 block w-fit overflow-hidden rounded-xl border border-border"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={update.photo}
+                  alt="Handover photo"
+                  className="h-32 w-auto object-cover transition-transform hover:scale-105"
+                />
+              </a>
             ) : null}
-            <span
-              className={cn(
-                "relative mt-1 size-4 shrink-0 rounded-full border-2 border-background",
-                meta.dotClassName,
-                latest && "shadow-[0_0_10px]",
-              )}
-            />
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <p className={cn("text-sm font-semibold", latest && "text-foreground")}>
-                  {statusLabel(update.status)}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {formatDateTime(update.createdAt)}
-                </p>
-                {isNow && !TERMINAL.includes(update.status) ? (
-                  <span className="rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
-                    Now
-                  </span>
-                ) : null}
-              </div>
-              <p className="mt-0.5 text-sm text-muted-foreground">
-                {publicView
-                  ? entryDescription(update.status, isNow, ctx)
-                  : (update.note ?? entryDescription(update.status, isNow, ctx))}
-              </p>
-              {update.photo && !publicView ? (
-                <a
-                  href={update.photo}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-2 block w-fit overflow-hidden rounded-xl border border-border"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={update.photo}
-                    alt="Handover photo"
-                    className="h-32 w-auto object-cover transition-transform hover:scale-105"
-                  />
-                </a>
-              ) : null}
-            </div>
-          </li>
+          </TimelineItem>
         );
       })}
     </ol>
@@ -452,4 +534,4 @@ export function StatusHistory({
 
 // Re-exported for the admin's editable timeline, which merges the same
 // issue rows between its editable status entries.
-export { issueEvents, IssueRow };
+export { issueEvents, IssueRow, Tag };

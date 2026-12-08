@@ -7,6 +7,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { PartEntry } from "@/lib/parts";
 import { cn, formatLKR } from "@/lib/utils";
+import { SUPPLIER_LIST_ID, SupplierList } from "@/components/forms/supplier-list";
+import { SupplierDialog } from "@/components/suppliers/supplier-dialog";
+import { supplierListNames } from "@/lib/actions/suppliers";
+import { sameName } from "@/lib/suppliers";
 
 type Row = { key: string; part: string; supplier: string; cost: string };
 
@@ -49,6 +53,26 @@ export function PartsEditor({
       : [newRow()],
   );
 
+  // Suppliers on the Suppliers list; a name typed here that isn't one of
+  // them offers "Add details" so the team can order from that shop later.
+  const [known, setKnown] = useState<string[] | null>(null);
+  const [adding, setAdding] = useState<Row | null>(null);
+  const [skipped, setSkipped] = useState<string[]>([]);
+  useEffect(() => {
+    let live = true;
+    supplierListNames()
+      .then((n) => live && setKnown(n))
+      .catch(() => live && setKnown([]));
+    return () => {
+      live = false;
+    };
+  }, []);
+  const isNew = (name: string) =>
+    !!known &&
+    name.trim().length > 1 &&
+    !known.some((k) => sameName(k, name)) &&
+    !skipped.some((k) => sameName(k, name));
+
   const setRow = (key: string, patch: Partial<Row>) =>
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const addRow = () => setRows((rs) => [...rs, newRow()]);
@@ -80,6 +104,30 @@ export function PartsEditor({
   return (
     <div className="space-y-2">
       <input type="hidden" name={name} value={JSON.stringify(filled)} />
+      <SupplierList />
+      <SupplierDialog
+        key={adding?.key ?? "none"}
+        open={!!adding}
+        onOpenChange={(o) => !o && setAdding(null)}
+        newFromRepair
+        prefill={
+          adding
+            ? {
+                name: adding.supplier.trim(),
+                part: adding.part.trim(),
+                price: adding.cost.trim() === "" ? null : Number(adding.cost),
+              }
+            : undefined
+        }
+        onSaved={(sup) => {
+          setKnown((k) => [...(k ?? []), sup.name]);
+          setAdding(null);
+        }}
+        onSkip={() => {
+          if (adding) setSkipped((l) => [...l, adding.supplier.trim()]);
+          setAdding(null);
+        }}
+      />
       <div className="flex items-center justify-between gap-2">
         <Label className="flex items-center gap-2">
           <Package className="size-4 text-muted-foreground" /> {label}
@@ -106,12 +154,31 @@ export function PartsEditor({
               onChange={(e) => setRow(row.key, { part: e.target.value })}
               placeholder={partPlaceholder}
             />
-            <Input
-              aria-label={`Supplier for part ${i + 1}`}
-              value={row.supplier}
-              onChange={(e) => setRow(row.key, { supplier: e.target.value })}
-              placeholder="e.g. Trans Asia Cellular"
-            />
+            <div className="min-w-0 space-y-1">
+              <Input
+                aria-label={`Supplier for part ${i + 1}`}
+                list={SUPPLIER_LIST_ID}
+                autoComplete="off"
+                value={row.supplier}
+                onChange={(e) => setRow(row.key, { supplier: e.target.value })}
+                placeholder="e.g. Trans Asia Cellular"
+              />
+              {isNew(row.supplier) ? (
+                <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                  New supplier.
+                  <button type="button" onClick={() => setAdding(row)} className="font-bold text-primary hover:underline">
+                    Add details
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSkipped((l) => [...l, row.supplier.trim()])}
+                    className="hover:text-foreground hover:underline"
+                  >
+                    Not now
+                  </button>
+                </p>
+              ) : null}
+            </div>
             <Input
               aria-label={`Cost of part ${i + 1} in LKR`}
               value={row.cost}

@@ -10,7 +10,6 @@ import {
 } from "@react-pdf/renderer";
 import { billQuote, WARRANTY_TERMS } from "@/lib/config";
 import { computeBill, invoiceNumber, type BillPayTo, type BillTicket } from "@/lib/bill";
-import { statusLabel } from "@/lib/status";
 import { formatDate, formatPhoneIntl, formatTime } from "@/lib/utils";
 import type { BillShopInfo } from "@/components/bill-document";
 
@@ -142,23 +141,6 @@ function BillPdf({
           </View>
         </View>
 
-        {/* Receipt summary */}
-        {bill.isSettled ? (
-          <View style={{ marginTop: 20, paddingVertical: 10, borderTopWidth: 0.75, borderBottomWidth: 0.75, borderColor: C.line }}>
-            <Text style={[s.bold, { fontSize: 14 }]}>
-              LKR {money(bill.paidTotal)} paid
-              {bill.paidDate ? ` on ${formatDate(bill.paidDate)}` : ""}
-            </Text>
-            <Text style={[s.muted, { marginTop: 2 }]}>
-              {bill.payments.length > 1
-                ? `In ${bill.payments.length} payments: ${[...new Set(bill.payments.map((p) => p.method))].join(", ")}`
-                : bill.payments[0]
-                  ? `Paid by ${bill.payments[0].method.toLowerCase()}`
-                  : ""}
-            </Text>
-          </View>
-        ) : null}
-
         {/* Who, what, when */}
         <View style={[s.row, { marginTop: 20, marginBottom: 14 }]}>
           <View style={{ flex: 1, paddingRight: 10 }}>
@@ -168,12 +150,11 @@ function BillPdf({
             {ticket.customer?.email ? <Text style={s.text}>{ticket.customer.email}</Text> : null}
           </View>
           <View style={{ flex: 1, paddingRight: 10 }}>
-            {show.device || show.status ? (
+            {show.device ? (
               <>
                 <Text style={s.label}>Device</Text>
-                {show.device ? <Text style={s.bold}>{bill.deviceName}</Text> : null}
+                <Text style={s.bold}>{bill.deviceName}</Text>
                 <Text style={s.text}>Repair {ticket.ticketNumber}</Text>
-                {show.status ? <Text style={s.text}>{statusLabel(ticket.status)}</Text> : null}
               </>
             ) : null}
           </View>
@@ -254,11 +235,11 @@ function BillPdf({
           {bill.payments.map((p) => (
             <View key={p.id}>
               <View style={[s.between, { marginBottom: 3 }]}>
-                <Text style={s.text}>
+                <Text style={[s.bold, { fontSize: 11 }]}>
                   {p.change > 0 && p.method === "Cash" ? "Cash received" : "Paid"} {formatDate(p.at)}
                   {p.change > 0 && p.method === "Cash" ? "" : ` · ${p.method}`}
                 </Text>
-                <Text style={s.text}>{money(p.amount)}</Text>
+                <Text style={[s.bold, { fontSize: 11 }]}>{money(p.amount)}</Text>
               </View>
               {p.change > 0 ? (
                 <View style={[s.between, { marginBottom: 3 }]}>
@@ -380,13 +361,10 @@ function BillPdf({
         {/* Footer */}
         <View style={{ marginTop: 20, paddingTop: 10, borderTopWidth: 0.75, borderTopColor: C.line }} wrap={false}>
           <Text style={s.text}>{shop.billMessage?.trim() || billQuote(shop.name)}</Text>
-          <Text style={[s.bold, { fontSize: 7.5, color: C.text, marginTop: 8 }]}>Warranty terms</Text>
-          {WARRANTY_TERMS.map((term) => (
-            <View key={term} style={[s.row, { marginTop: 2 }]}>
-              <Text style={{ fontSize: 7.5, color: C.muted, width: 8 }}>•</Text>
-              <Text style={{ fontSize: 7.5, color: C.muted, flex: 1 }}>{term}</Text>
-            </View>
-          ))}
+          <Text style={{ fontSize: 7.5, color: C.muted, marginTop: 8, lineHeight: 1.45, textAlign: "justify" }}>
+            <Text style={[s.bold, { color: C.text }]}>Warranty terms. </Text>
+            {WARRANTY_TERMS}
+          </Text>
         </View>
       </Page>
     </Document>

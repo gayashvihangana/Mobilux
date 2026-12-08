@@ -92,7 +92,6 @@ const QUICK_ITEMS = [
 // What prints on the bill: each can be switched off in More options.
 const PRINT_TOGGLES: { key: keyof BillShow; label: string }[] = [
   { key: "device", label: "Device name" },
-  { key: "status", label: "Repair step" },
   { key: "issue", label: "Reported problem" },
   { key: "solution", label: "Work done" },
   { key: "technician", label: "Technician" },

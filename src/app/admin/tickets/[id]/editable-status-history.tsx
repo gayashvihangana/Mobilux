@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Check, Loader2, Pencil, Trash2, TriangleAlert } from "lucide-react";
+import { Check, Loader2, MoreHorizontal, Pencil, Trash2, TriangleAlert } from "lucide-react";
 import type { StatusUpdate } from "@prisma/client";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,17 +14,27 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { deleteStatusUpdate, updateStatusNote } from "@/lib/actions/tickets";
 import {
   entryDescription,
   IssueRow,
   issueEvents,
+  newestFirst,
   PendingRow,
+  stepLook,
+  Tag,
+  TimelineItem,
 } from "@/components/status-timeline";
 import type { IssueSummary } from "@/lib/repair-issue";
-import { statusLabel, milestoneDescription, STATUS_META } from "@/lib/status";
+import { statusLabel, milestoneDescription } from "@/lib/status";
 import type { TicketStatus } from "@prisma/client";
-import { cn, formatDateTime } from "@/lib/utils";
+
 
 function NoteEditor({
   update,
@@ -144,7 +154,7 @@ function DeleteConfirm({
   );
 }
 
-// Same visual as StatusHistory, plus a pencil / trash on each entry so
+// Same rows as the customer's StatusHistory, plus a ⋯ menu on each entry so
 // the shop can fix or remove what the customer sees on the timeline.
 // Clearing the text reverts the entry to its default status description;
 // deleting removes only the history entry, never the ticket's status.
@@ -181,7 +191,7 @@ export function EditableStatusHistory({
       variant: e.variant,
       issue: e.issue,
     })),
-  ].sort((a, b) => b.at.getTime() - a.at.getTime());
+  ].sort(newestFirst);
 
   // `updates` arrives newest-first. Only the newest entry can rewind the
   // repair, and the last remaining entry can't be deleted at all — a ticket
@@ -189,12 +199,13 @@ export function EditableStatusHistory({
   const newestUpdateId = updates[0]?.id ?? null;
   const rollbackTo = updates[1]?.status ?? null;
   const canDelete = updates.length > 1;
+  // The top status entry as shown (ties already put in step order).
+  const topUpdateId = rows.find((r) => r.kind === "update")?.key;
+  const issuePending = !!issues?.some((i) => i.status === "PENDING");
 
   return (
     <ol className="space-y-0">
-      <PendingRow
-        issuePending={!!issues?.some((i) => i.status === "PENDING")}
-      />
+      <PendingRow issuePending={issuePending} />
       {rows.map((row, index) => {
         const withLine = index < rows.length - 1;
         if (row.kind === "issue") {
@@ -209,99 +220,87 @@ export function EditableStatusHistory({
           );
         }
         const update = row.update;
-        const meta = STATUS_META[update.status];
-        const latest = index === 0;
+        const look = stepLook(update.status);
+        const isNow = update.id === topUpdateId && update.status === status;
         const editing = editingId === update.id;
         const deleting = deletingId === update.id;
         return (
-          <li key={row.key} className="group relative flex gap-4 pb-6 last:pb-0">
-            {withLine ? (
-              <span
-                className="absolute top-5 left-[7px] h-full w-0.5 bg-border"
-                aria-hidden
-              />
-            ) : null}
-            <span
-              className={cn(
-                "relative mt-1 size-4 shrink-0 rounded-full border-2 border-background",
-                meta.dotClassName,
-                latest && "shadow-[0_0_10px]",
-              )}
-            />
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <p className={cn("text-sm font-semibold", latest && "text-foreground")}>
-                  {statusLabel(update.status)}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {formatDateTime(update.createdAt)}
-                </p>
-                {!editing && !deleting ? (
-                  <span className="flex items-center gap-0.5">
-                    <button
-                      type="button"
-                      onClick={() => {
+          <TimelineItem
+            key={row.key}
+            icon={look.icon}
+            tone={look.tone}
+            current={index === 0 && !issuePending}
+            title={statusLabel(update.status)}
+            date={update.createdAt}
+            badge={isNow && update.status !== "PICKED_UP" && update.status !== "CANCELLED" ? <Tag tone="primary">Now</Tag> : null}
+            withLine={withLine}
+            actions={
+              editing ? null : (
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    aria-label={`More for the ${statusLabel(update.status)} entry`}
+                    className="-mt-1 grid size-9 shrink-0 place-items-center rounded-xl text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                  >
+                    <MoreHorizontal className="size-5" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="min-w-40">
+                    <DropdownMenuItem
+                      onSelect={() => {
                         setDeletingId(null);
                         setEditingId(update.id);
                       }}
-                      className="grid size-11 place-items-center rounded-lg text-muted-foreground opacity-60 transition-all hover:bg-accent hover:text-foreground group-hover:opacity-100"
-                      aria-label={`Edit note for ${statusLabel(update.status)}`}
                     >
-                      <Pencil className="size-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      hidden={!canDelete}
-                      onClick={() => {
-                        setEditingId(null);
-                        setDeletingId(update.id);
-                      }}
-                      className="grid size-11 place-items-center rounded-lg text-muted-foreground opacity-60 transition-all hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100"
-                      aria-label={`Delete ${statusLabel(update.status)} entry`}
-                    >
-                      <Trash2 className="size-3.5" />
-                    </button>
-                  </span>
+                      <Pencil /> Edit note
+                    </DropdownMenuItem>
+                    {canDelete ? (
+                      <DropdownMenuItem
+                        variant="destructive"
+                        onSelect={() => {
+                          setEditingId(null);
+                          setDeletingId(update.id);
+                        }}
+                      >
+                        <Trash2 /> Delete entry
+                      </DropdownMenuItem>
+                    ) : null}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )
+            }
+          >
+            {editing ? (
+              <NoteEditor update={update} onClose={closeAll} />
+            ) : (
+              <>
+                <p className="whitespace-pre-wrap">
+                  {update.note ?? entryDescription(update.status, isNow)}
+                </p>
+                {update.photo ? (
+                  <a
+                    href={update.photo}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-2 block w-fit overflow-hidden rounded-xl border border-border"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={update.photo}
+                      alt="Handover photo"
+                      className="h-32 w-auto object-cover transition-transform hover:scale-105"
+                    />
+                  </a>
                 ) : null}
-              </div>
-              {editing ? (
-                <NoteEditor update={update} onClose={closeAll} />
-              ) : (
-                <>
-                  <p className="mt-0.5 text-sm text-muted-foreground">
-                    {update.note ??
-                      entryDescription(
-                        update.status,
-                        update.id === newestUpdateId && update.status === status,
-                      )}
-                  </p>
-                  {update.photo ? (
-                    <a
-                      href={update.photo}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="mt-2 block w-fit overflow-hidden rounded-xl border border-border"
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={update.photo}
-                        alt="Handover photo"
-                        className="h-32 w-auto object-cover transition-transform hover:scale-105"
-                      />
-                    </a>
-                  ) : null}
-                </>
-              )}
-              {deleting ? (
-                <DeleteConfirm
-                  update={update}
-                  isNewest={update.id === newestUpdateId}
-                  rollbackTo={rollbackTo}
-                  onClose={closeAll}
-                />
-              ) : null}
-            </div>
-          </li>
+              </>
+            )}
+            {deleting ? (
+              <DeleteConfirm
+                update={update}
+                isNewest={update.id === newestUpdateId}
+                rollbackTo={rollbackTo}
+                onClose={closeAll}
+              />
+            ) : null}
+          </TimelineItem>
         );
       })}
     </ol>

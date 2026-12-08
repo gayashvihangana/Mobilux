@@ -417,7 +417,7 @@ export default async function AdminTicketDetailPage({
           <section className="min-w-0 rounded-3xl bg-card p-5 sm:p-6">
             <h2 className="font-display text-lg font-extrabold">Timeline</h2>
             <p className="mt-1 mb-4 text-sm text-muted-foreground">
-              The customer sees these notes. Use the pencil to fix one.
+              The customer sees these notes. Use ⋯ on an entry to fix or remove it.
             </p>
             <EditableStatusHistory
               updates={ticket.statusUpdates}
