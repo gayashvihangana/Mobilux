@@ -29,7 +29,8 @@ export async function deviceSuggestions(): Promise<
 export async function supplierSuggestions(): Promise<string[]> {
   const user = await actionUser();
   if (!user || user.role === "CUSTOMER") return [];
-  const [tickets, issues] = await Promise.all([
+  const [listed, tickets, issues] = await Promise.all([
+    prisma.supplier.findMany({ select: { name: true } }),
     prisma.repairTicket.findMany({
       where: { OR: [{ parts: { not: Prisma.DbNull } }, { partsSupplier: { not: null } }] },
       select: { parts: true, partsSupplier: true },
@@ -47,6 +48,8 @@ export async function supplierSuggestions(): Promise<string[]> {
     const v = name?.trim();
     if (v && !seen.has(v.toLowerCase())) seen.set(v.toLowerCase(), v);
   };
+  // The Suppliers page list first, then names typed on past repairs.
+  listed.forEach((s) => add(s.name));
   for (const t of tickets) {
     const list = parseParts(t.parts);
     if (list.length > 0) list.forEach((p) => add(p.supplier));

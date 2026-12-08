@@ -18,6 +18,10 @@ import { stepContext, type StepContext } from "@/lib/actions/tickets";
 import type { PartEntry } from "@/lib/parts";
 import { cn, formatLKR } from "@/lib/utils";
 import { SUPPLIER_LIST_ID, SupplierList } from "@/components/forms/supplier-list";
+import { ShopsForParts } from "@/components/suppliers/shops-for-parts";
+import { SupplierDialog } from "@/components/suppliers/supplier-dialog";
+import { supplierListNames } from "@/lib/actions/suppliers";
+import { sameName } from "@/lib/suppliers";
 
 // The windows behind the Diagnosed, Part arrived and Mark ready buttons.
 // Each collects what that step needs (what was found, what the parts cost,
@@ -247,6 +251,7 @@ export function DiagnosedDialog({
             <button type="button" onClick={() => setNames((l) => [...l, ""])} className="inline-flex min-h-9 items-center gap-1 text-sm font-bold text-primary">
               <Plus className="size-4" /> Another part
             </button>
+            <ShopsForParts parts={names} deviceName={deviceName} />
           </div>
         ) : null}
       </fieldset>
@@ -294,10 +299,33 @@ export function PartArrivedDialog({
   const ctx = useStepContext(ticketId, open);
   const [rows, setRows] = useState<PartRow[]>([]);
   const [comment, setComment] = useState(defaultComment);
+  // Suppliers on the list, to spot a new name; and the new ones still to ask about.
+  const [known, setKnown] = useState<string[]>([]);
+  const [askQueue, setAskQueue] = useState<{ name: string; part: string; price: number | null }[]>([]);
+  const [pendingSave, setPendingSave] = useState<{ comment: string; parts: PartEntry[] } | null>(null);
 
   useEffect(() => {
     if (open) setComment(defaultComment);
   }, [open, defaultComment]);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    supplierListNames().then((n) => live && setKnown(n));
+    return () => {
+      live = false;
+    };
+  }, [open]);
+
+  // Ask about the next new supplier, or save once none are left.
+  const nextAsk = () => {
+    const rest = askQueue.slice(1);
+    setAskQueue(rest);
+    if (rest.length === 0 && pendingSave) {
+      const result = pendingSave;
+      setPendingSave(null);
+      onSave(result);
+    }
+  };
   useEffect(() => {
     if (!ctx) return;
     setRows(
@@ -321,7 +349,7 @@ export function PartArrivedDialog({
       wide
       onSubmit={() => {
         if (bad) return;
-        onSave({
+        const result = {
           comment,
           parts: rows
             .filter((r) => r.part.trim())
@@ -330,7 +358,22 @@ export function PartArrivedDialog({
               ...(r.supplier.trim() ? { supplier: r.supplier.trim() } : {}),
               ...(money(r.cost) != null ? { cost: money(r.cost)! } : {}),
             })),
-        });
+        };
+        // A supplier that isn't on the list yet: offer to add their details
+        // first (each one can be skipped), then save.
+        const fresh: { name: string; part: string; price: number | null }[] = [];
+        for (const p of result.parts) {
+          if (!p.supplier) continue;
+          if (known.some((k) => sameName(k, p.supplier!))) continue;
+          if (fresh.some((f) => sameName(f.name, p.supplier!))) continue;
+          fresh.push({ name: p.supplier, part: p.part, price: p.cost ?? null });
+        }
+        if (fresh.length > 0) {
+          setPendingSave(result);
+          setAskQueue(fresh);
+          return;
+        }
+        onSave(result);
       }}
       footer={
         <>
@@ -403,12 +446,27 @@ export function PartArrivedDialog({
         </div>
       )}
 
+      {ctx ? <ShopsForParts parts={rows.map((r) => r.part)} deviceName={deviceName} /> : null}
+
       <div className="space-y-1.5">
         <Label htmlFor="pa-comment">
           Comment <Optional />
         </Label>
         <Textarea id="pa-comment" rows={2} maxLength={500} value={comment} onChange={(e) => setComment(e.target.value)} className="resize-none" />
       </div>
+
+      <SupplierDialog
+        key={askQueue[0]?.name ?? "none"}
+        open={askQueue.length > 0}
+        onOpenChange={() => {}}
+        newFromRepair
+        prefill={askQueue[0]}
+        onSaved={(sup) => {
+          setKnown((k) => [...k, sup.name]);
+          nextAsk();
+        }}
+        onSkip={nextAsk}
+      />
     </Shell>
   );
 }

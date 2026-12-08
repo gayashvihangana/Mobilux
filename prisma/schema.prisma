@@ -389,3 +389,40 @@ model RateLimit {
 
   @@index([expiresAt])
 }
+
+// A shop the repair shop buys parts from, with how to reach it. Staff keep
+// this list so a technician can see who sells a part and order it quickly.
+model Supplier {
+  id          String          @id @default(cuid())
+  name        String
+  contactName String?
+  phone       String?
+  whatsapp    String?
+  address     String?
+  notes       String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  offers      SupplierOffer[]
+
+  @@index([name])
+}
+
+// One part a supplier sells, at one quality grade: e.g. "Display, OEM,
+// LKR 6,500, 3 months warranty, next day". A shop selling two grades of the
+// same part has two rows.
+model SupplierOffer {
+  id         String   @id @default(cuid())
+  supplierId String
+  supplier   Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  part       String // e.g. "Display", "Battery"
+  grade      String? // e.g. "Original", "OEM", "High copy", "Copy"
+  price      Decimal? @db.Decimal(10, 2)
+  warranty   String? // e.g. "3 months"
+  delivery   String? // e.g. "Same day", "Next day"
+  notes      String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([supplierId])
+  @@index([part])
+}
