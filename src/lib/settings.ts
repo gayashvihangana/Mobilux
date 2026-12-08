@@ -58,6 +58,9 @@ export const SHOP_INFO_KEYS = {
   weekHours: "shop_hours_week",
   warrantyDays: "repair_warranty_days",
   markupPercent: "repair_markup_percent",
+  warrantyAddon1: "repair_warranty_addon_1m",
+  warrantyAddon2: "repair_warranty_addon_2m",
+  warrantyAddon3: "repair_warranty_addon_3m",
   ticketPrefix: "repair_ticket_prefix",
   commonProblems: "repair_common_problems",
   billMessage: "bill_message",
@@ -90,6 +93,10 @@ export type ShopInfo = {
   warrantyDays: number;
   /** Usual markup on a part's cost, used to start the Mark ready price. */
   markupPercent: number;
+  /** Hidden % added to a part's price for 1, 2 or 3 months of warranty. */
+  warrantyAddon1: number;
+  warrantyAddon2: number;
+  warrantyAddon3: number;
   /** New repairs are numbered PREFIX-001, PREFIX-002… */
   ticketPrefix: string;
   /** One-tap problems on the new-repair form. */
@@ -151,6 +158,9 @@ const readShopInfo = unstable_cache(
         const n = Number.parseFloat(map.get(SHOP_INFO_KEYS.markupPercent) ?? "");
         return Number.isFinite(n) && n >= 0 ? n : 50;
       })(),
+      warrantyAddon1: percentSetting(map.get(SHOP_INFO_KEYS.warrantyAddon1), 10),
+      warrantyAddon2: percentSetting(map.get(SHOP_INFO_KEYS.warrantyAddon2), 15),
+      warrantyAddon3: percentSetting(map.get(SHOP_INFO_KEYS.warrantyAddon3), 20),
       ticketPrefix: map.get(SHOP_INFO_KEYS.ticketPrefix) || "REP",
       commonProblems: (() => {
         const list = (map.get(SHOP_INFO_KEYS.commonProblems) ?? "")
@@ -273,4 +283,10 @@ export async function phonesVisible(): Promise<boolean> {
 // Unlike phones, this one is opt-out: only an explicit "false" hides it.
 export async function testimonialsVisible(): Promise<boolean> {
   return (await getSetting(TESTIMONIALS_VISIBLE_KEY)) !== "false";
+}
+
+// A saved percentage, or the fallback when it is missing or not a number.
+function percentSetting(raw: string | undefined, fallback: number): number {
+  const n = Number.parseFloat(raw ?? "");
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
 }

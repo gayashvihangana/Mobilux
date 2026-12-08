@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { moveTicket, undoTicketMove } from "@/lib/actions/tickets";
+import { moveTicket, undoTicketMove, type StepBillItem } from "@/lib/actions/tickets";
 import { defaultStepNote, NEXT_STEP_ACTION, nextStatus, statusLabel } from "@/lib/status";
 import { cn } from "@/lib/utils";
 import type { PartEntry } from "@/lib/parts";
@@ -93,7 +93,7 @@ export function NextStepButton({
     extra: {
       parts?: PartEntry[];
       finalCost?: number;
-      billItems?: { label: string; qty: number; unitPrice: number }[];
+      billItems?: StepBillItem[];
       diagnosis?: string;
     } = {},
   ) =>

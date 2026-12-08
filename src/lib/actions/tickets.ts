@@ -1399,9 +1399,14 @@ const stepBillItemsSchema = z
       label: z.string().trim().min(1).max(100),
       qty: z.coerce.number().int().min(1).max(999),
       unitPrice: z.coerce.number().min(0).max(100_000_000),
+      warranty: z.string().trim().max(40).optional(),
+      cover: z.string().trim().max(40).optional(),
     }),
   )
   .max(40);
+
+/** A bill line from Mark ready, with the part's warranty if it has one. */
+export type StepBillItem = { label: string; qty: number; unitPrice: number; warranty?: string; cover?: string };
 
 /** What the step windows need to show: the repair's parts, prices and the usual markup. */
 export type StepContext = {
@@ -1409,6 +1414,8 @@ export type StepContext = {
   quoted: number | null;
   finalCost: number | null;
   markupPercent: number;
+  /** Warranty choices for a part and the hidden % each adds to its price. */
+  warrantyAddons: { label: string; percent: number }[];
   hasBill: boolean;
 };
 
@@ -1427,6 +1434,11 @@ export async function stepContext(ticketId: string): Promise<StepContext | null>
     quoted: ticket.estimatedCost ? Number(ticket.estimatedCost) : null,
     finalCost: ticket.finalCost ? Number(ticket.finalCost) : null,
     markupPercent: shop.markupPercent,
+    warrantyAddons: [
+      { label: "1 month", percent: shop.warrantyAddon1 },
+      { label: "2 months", percent: shop.warrantyAddon2 },
+      { label: "3 months", percent: shop.warrantyAddon3 },
+    ],
     hasBill: Array.isArray(ticket.billItems) && ticket.billItems.length > 0,
   };
 }
@@ -1442,7 +1454,7 @@ export async function moveTicket(input: {
   /** The price worked out at Mark ready. */
   finalCost?: number;
   /** Bill lines from Mark ready; saved as the repair's bill. */
-  billItems?: { label: string; qty: number; unitPrice: number }[];
+  billItems?: StepBillItem[];
   /** Diagnosed: what was found, written on the Diagnosing step. */
   diagnosis?: string;
 }): Promise<MoveResult> {
@@ -1508,6 +1520,7 @@ export async function moveTicket(input: {
                 qty: i.qty,
                 unitPrice: Math.round(i.unitPrice * 100) / 100,
                 amount: Math.round(i.qty * i.unitPrice * 100) / 100,
+                ...(i.warranty ? { warranty: i.warranty, ...(i.cover ? { cover: i.cover } : {}) } : {}),
               })),
             }
           : {}),

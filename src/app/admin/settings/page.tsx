@@ -99,6 +99,7 @@ export default async function AdminSettingsPage({
             <RepairsFields
               warrantyDays={info.warrantyDays}
               markupPercent={info.markupPercent}
+              warrantyAddons={[info.warrantyAddon1, info.warrantyAddon2, info.warrantyAddon3]}
               ticketPrefix={info.ticketPrefix}
               commonProblems={info.commonProblems}
             />

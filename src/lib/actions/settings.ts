@@ -184,6 +184,12 @@ const emojiSchema = z
 // Repairs section can never blank the shop's name.
 const optionalText = (max: number) => z.string().trim().max(max);
 
+// Hidden % added to a part's price for an extra warranty at Mark ready.
+const addonSchema = z.coerce
+  .number()
+  .min(0, "0 or more")
+  .max(500, "That is more than 500%");
+
 const FIELD_SCHEMAS = {
   name: z.string().trim().min(1, "Shop name is required").max(120),
   tagline: optionalText(120),
@@ -211,6 +217,9 @@ const FIELD_SCHEMAS = {
     .number()
     .min(0, "0 or more")
     .max(1000, "That is more than 1000%"),
+  warrantyAddon1: addonSchema,
+  warrantyAddon2: addonSchema,
+  warrantyAddon3: addonSchema,
   ticketPrefix: z
     .string()
     .trim()
