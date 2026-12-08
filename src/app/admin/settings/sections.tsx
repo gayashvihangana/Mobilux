@@ -255,11 +255,13 @@ export function HoursFields({ week: saved }: { week: DayHours[] }) {
 export function RepairsFields({
   warrantyDays,
   markupPercent,
+  warrantyAddons,
   ticketPrefix,
   commonProblems,
 }: {
   warrantyDays: number;
   markupPercent: number;
+  warrantyAddons: [number, number, number];
   ticketPrefix: string;
   commonProblems: string[];
 }) {
@@ -286,6 +288,26 @@ export function RepairsFields({
           max={1000}
           hint="Mark ready starts each part at its cost plus this. Never shown to customers."
         />
+        <div className="space-y-2 sm:col-span-2">
+          <p className="text-sm font-medium">Extra for part warranty (%)</p>
+          <div className="grid grid-cols-3 gap-3">
+            {(["1 month", "2 months", "3 months"] as const).map((label, i) => (
+              <TextField
+                key={label}
+                name={`warrantyAddon${i + 1}`}
+                label={label}
+                defaultValue={warrantyAddons[i]}
+                type="number"
+                inputMode="decimal"
+                min={0}
+                max={500}
+              />
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            At Mark ready, giving a part a warranty adds this much to its price. The bill shows the warranty, never the extra.
+          </p>
+        </div>
         <TextField
           name="ticketPrefix"
           label="Repair number prefix"

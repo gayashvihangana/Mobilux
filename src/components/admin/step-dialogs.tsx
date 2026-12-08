@@ -14,7 +14,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { stepContext, type StepContext } from "@/lib/actions/tickets";
+import { stepContext, type StepBillItem, type StepContext } from "@/lib/actions/tickets";
 import type { PartEntry } from "@/lib/parts";
 import { cn, formatLKR } from "@/lib/utils";
 import { SUPPLIER_LIST_ID, SupplierList } from "@/components/forms/supplier-list";
@@ -473,13 +473,26 @@ export function PartArrivedDialog({
 
 // ── Mark ready: price calculator ─────────────────────────────────────
 
-type PriceRow = { part: string; cost: number; percent: string; price: string; touched: boolean };
+type PriceRow = {
+  part: string;
+  cost: number;
+  percent: string;
+  price: string;
+  touched: boolean;
+  /** "" for none, else "1 month" etc. */
+  warranty: string;
+  /** Displays: warranty on touch only. */
+  touchOnly: boolean;
+};
 
 export type ReadyResult = {
   comment: string;
   finalCost?: number;
-  billItems: { label: string; qty: number; unitPrice: number }[];
+  billItems: StepBillItem[];
 };
+
+// Displays usually carry a touch-only warranty.
+const isDisplay = (part: string) => /display|screen|lcd|oled|touch/i.test(part);
 
 export function MarkReadyDialog({
   open,
@@ -501,6 +514,10 @@ export function MarkReadyDialog({
   const ctx = useStepContext(ticketId, open);
   const [rows, setRows] = useState<PriceRow[]>([]);
   const [labour, setLabour] = useState("");
+  const addonFor = (warranty: string) => ctx?.warrantyAddons.find((a) => a.label === warranty)?.percent ?? 0;
+  // Cost, plus markup, plus the hidden extra for any warranty.
+  const priceOf = (cost: number, percent: string, warranty: string) =>
+    String(round(cost * (1 + (Number(percent) || 0) / 100) * (1 + addonFor(warranty) / 100)));
   const [comment, setComment] = useState(defaultComment);
 
   useEffect(() => {
@@ -517,6 +534,8 @@ export function MarkReadyDialog({
         percent: String(pct),
         price: String(round((p.cost ?? 0) * (1 + pct / 100))),
         touched: false,
+        warranty: "",
+        touchOnly: isDisplay(p.part),
       })),
     );
     // No parts: the work is the price, so start labour at the quote.
@@ -527,13 +546,17 @@ export function MarkReadyDialog({
     setRows((list) =>
       list.map((r, j) =>
         j === i
-          ? { ...r, percent, price: String(round(r.cost * (1 + (Number(percent) || 0) / 100))), touched: false }
+          ? { ...r, percent, price: priceOf(r.cost, percent, r.warranty), touched: false }
           : r,
       ),
     );
   const setAll = (percent: number) =>
     setRows((list) =>
-      list.map((r) => ({ ...r, percent: String(percent), price: String(round(r.cost * (1 + percent / 100))), touched: false })),
+      list.map((r) => ({ ...r, percent: String(percent), price: priceOf(r.cost, String(percent), r.warranty), touched: false })),
+    );
+  const setWarranty = (i: number, warranty: string) =>
+    setRows((list) =>
+      list.map((r, j) => (j === i ? { ...r, warranty, price: priceOf(r.cost, r.percent, warranty), touched: false } : r)),
     );
 
   const partsCost = rows.reduce((s, r) => s + r.cost, 0);
@@ -552,7 +575,12 @@ export function MarkReadyDialog({
       onSubmit={() => {
         if (bad) return;
         const billItems = [
-          ...rows.map((r) => ({ label: r.part, qty: 1, unitPrice: money(r.price) ?? 0 })),
+          ...rows.map((r) => ({
+            label: r.part,
+            qty: 1,
+            unitPrice: money(r.price) ?? 0,
+            ...(r.warranty ? { warranty: r.warranty, ...(r.touchOnly ? { cover: "Touch only" } : {}) } : {}),
+          })),
           ...(labourValue > 0 ? [{ label: rows.length > 0 ? "Labour" : "Repair", qty: 1, unitPrice: labourValue }] : []),
         ];
         onSave({ comment, finalCost: total > 0 ? total : undefined, billItems: total > 0 ? billItems : [] });
@@ -599,34 +627,74 @@ export function MarkReadyDialog({
                 </div>
               </div>
               {rows.map((r, i) => (
-                <div key={i} className="grid grid-cols-[1fr_5.5rem_7.5rem] items-center gap-2 rounded-xl border border-border p-2">
-                  <div className="min-w-0">
-                    <p className="truncate font-bold">{r.part}</p>
-                    <p className="text-xs text-muted-foreground tabular-nums">Cost {formatLKR(r.cost)}</p>
-                  </div>
-                  <div className="relative">
+                <div key={i} className="space-y-2 rounded-xl border border-border p-2">
+                  <div className="grid grid-cols-[1fr_5.5rem_7.5rem] items-center gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate font-bold">{r.part}</p>
+                      <p className="text-xs text-muted-foreground tabular-nums">Cost {formatLKR(r.cost)}</p>
+                    </div>
+                    <div className="relative">
+                      <Input
+                        aria-label={`Markup on ${r.part}`}
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        value={r.percent}
+                        onChange={(e) => setPercent(i, e.target.value)}
+                        className={cn(NUMBER, "pr-7")}
+                      />
+                      <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-muted-foreground">%</span>
+                    </div>
                     <Input
-                      aria-label={`Markup on ${r.part}`}
+                      aria-label={`Price of ${r.part}`}
                       type="number"
-                      inputMode="decimal"
+                      inputMode="numeric"
                       min={0}
-                      value={r.percent}
-                      onChange={(e) => setPercent(i, e.target.value)}
-                      className={cn(NUMBER, "pr-7")}
+                      value={r.price}
+                      onChange={(e) => setRows((l) => l.map((x, j) => (j === i ? { ...x, price: e.target.value, touched: true } : x)))}
+                      className={cn(NUMBER, "font-bold")}
                     />
-                    <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-muted-foreground">%</span>
                   </div>
-                  <Input
-                    aria-label={`Price of ${r.part}`}
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    value={r.price}
-                    onChange={(e) => setRows((l) => l.map((x, j) => (j === i ? { ...x, price: e.target.value, touched: true } : x)))}
-                    className={cn(NUMBER, "font-bold")}
-                  />
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="mr-1 text-xs font-medium text-muted-foreground">Warranty</span>
+                    {["", ...ctx.warrantyAddons.map((a) => a.label)].map((w) => (
+                      <button
+                        key={w || "none"}
+                        type="button"
+                        aria-pressed={r.warranty === w}
+                        onClick={() => setWarranty(i, w)}
+                        className={cn(
+                          "h-7 rounded-full px-2.5 text-xs font-bold transition-colors",
+                          r.warranty === w ? "bg-ink text-ink-foreground" : "bg-secondary hover:bg-accent",
+                        )}
+                      >
+                        {w || "None"}
+                      </button>
+                    ))}
+                    {r.warranty ? (
+                      <>
+                        <span className="text-xs text-muted-foreground tabular-nums">+{addonFor(r.warranty)}% in price</span>
+                        <label className="ml-auto flex items-center gap-1.5 text-xs font-medium">
+                          <input
+                            type="checkbox"
+                            checked={r.touchOnly}
+                            onChange={(e) =>
+                              setRows((l) => l.map((x, j) => (j === i ? { ...x, touchOnly: e.target.checked } : x)))
+                            }
+                            className="size-4 accent-current"
+                          />
+                          Touch only
+                        </label>
+                      </>
+                    ) : null}
+                  </div>
                 </div>
               ))}
+              {rows.some((r) => r.warranty) ? (
+                <p className="text-xs text-muted-foreground">
+                  The bill shows each part's warranty and its end date. The extra % is only in the price.
+                </p>
+              ) : null}
             </div>
           ) : null}
 

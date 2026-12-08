@@ -33,6 +33,7 @@ export const WARRANTY_OPTIONS = [
   "7 days",
   "14 days",
   "30 days",
+  "1 month",
   "2 months",
   "3 months",
   "6 months",
