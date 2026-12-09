@@ -17,6 +17,8 @@ import { issueChip } from "@/lib/repair-issue";
 import { telHref, whatsappHref } from "@/lib/phone";
 import { fillMessage, getShopInfo } from "@/lib/settings";
 import { cn, formatDate, formatLKR } from "@/lib/utils";
+import { requireStaff } from "@/lib/auth-guard";
+import { can } from "@/lib/permissions";
 import { EditableStatusHistory } from "./editable-status-history";
 import { RepairDetails, type WarrantyLine } from "./repair-details";
 import { MainAction, RepairMenu } from "./repair-actions";
@@ -64,7 +66,7 @@ export default async function AdminTicketDetailPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ created?: string; edit?: string }>;
 }) {
-  const [{ id }, { created, edit }] = await Promise.all([params, searchParams]);
+  const [{ id }, { created, edit }, user] = await Promise.all([params, searchParams, requireStaff()]);
 
   const [ticket, customers, shop, supplierRows] = await Promise.all([
     prisma.repairTicket.findUnique({
@@ -254,6 +256,8 @@ export default async function AdminTicketDetailPage({
               status={ticket.status}
               previous={previousStep}
               deviceName={deviceName}
+              trackLink={link}
+              canDelete={can(user, "repair:delete")}
               className="bg-black/15 text-primary-foreground hover:bg-black/25"
             />
           </div>

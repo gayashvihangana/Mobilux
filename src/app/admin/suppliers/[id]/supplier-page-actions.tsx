@@ -30,14 +30,22 @@ export function SupplierPageActions({ supplier, canDelete }: { supplier: Supplie
 
   return (
     <>
-      <Button variant="secondary" onClick={() => setOpen(true)}>
-        <Pencil /> Edit
-      </Button>
-      {canDelete ? (
-        <Button variant="ghost" className="text-destructive" disabled={pending} onClick={remove}>
-          <Trash2 /> Delete
+      <div className="flex shrink-0 gap-1.5">
+        <Button variant="secondary" className="px-3" onClick={() => setOpen(true)} aria-label={`Edit ${supplier.name}`}>
+          <Pencil /> <span className="hidden sm:inline">Edit</span>
         </Button>
-      ) : null}
+        {canDelete ? (
+          <Button
+            variant="ghost"
+            className="px-3 text-destructive hover:bg-destructive/10 hover:text-destructive"
+            disabled={pending}
+            onClick={remove}
+            aria-label={`Delete ${supplier.name}`}
+          >
+            <Trash2 /> <span className="hidden sm:inline">Delete</span>
+          </Button>
+        ) : null}
+      </div>
       <SupplierDialog open={open} onOpenChange={setOpen} supplier={supplier} onSaved={() => router.refresh()} />
     </>
   );
