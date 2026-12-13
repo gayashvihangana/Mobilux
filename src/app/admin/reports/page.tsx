@@ -6,6 +6,7 @@ import { DEVICE_TYPES } from "@/lib/status";
 import { cn, formatLKR } from "@/lib/utils";
 import { requirePermission } from "@/lib/auth-guard";
 import { ReportsChart, type ChartBucket } from "./reports-chart";
+import { DonutCard, Sparkline } from "./report-visuals";
 
 export const metadata: Metadata = {
   title: "Reports",
@@ -17,13 +18,28 @@ export const metadata: Metadata = {
 // money in, profit and repairs finished, and every list row opens the
 // matching repairs.
 
-const RANGES = {
-  "30d": { label: "30 days", unit: "day", count: 30 },
-  "3m": { label: "3 months", unit: "week", count: 13 },
-  "6m": { label: "6 months", unit: "month", count: 6 },
-  "12m": { label: "12 months", unit: "month", count: 12 },
-} as const;
-type RangeKey = keyof typeof RANGES;
+type Unit = "day" | "week" | "month" | "year";
+
+// `short` is the button's label on a phone, where five full ones don't fit.
+const RANGES: Record<string, { label: string; short: string; unit: Unit; count: number }> = {
+  "30d": { label: "30 days", short: "30 days", unit: "day", count: 30 },
+  "3m": { label: "3 months", short: "3 mo", unit: "week", count: 13 },
+  "6m": { label: "6 months", short: "6 mo", unit: "month", count: 6 },
+  "12m": { label: "12 months", short: "12 mo", unit: "month", count: 12 },
+  // Everything since the first repair: months, or years past three of them.
+  // Its unit and count are worked out from the data (see allTimeRange).
+  all: { label: "All time", short: "All time", unit: "month", count: 1 },
+};
+type RangeKey = "30d" | "3m" | "6m" | "12m" | "all";
+const RANGE_KEYS: RangeKey[] = ["30d", "3m", "6m", "12m", "all"];
+
+/** All time: one bucket per month since the first repair, or per year past 36. */
+function allTimeRange(first: Date, today: Date): { unit: Unit; count: number } {
+  const months =
+    (today.getUTCFullYear() - first.getUTCFullYear()) * 12 + (today.getUTCMonth() - first.getUTCMonth()) + 1;
+  if (months <= 36) return { unit: "month", count: Math.max(1, months) };
+  return { unit: "year", count: today.getUTCFullYear() - first.getUTCFullYear() + 1 };
+}
 
 // ── Colombo calendar days ───────────────────────────────────────────
 // Each day is a Date at noon UTC, so adding days or months never slips a
@@ -59,8 +75,7 @@ const fmtMonth = fmt({ month: "short" });
 const fmtMonthYear = fmt({ month: "long", year: "numeric" });
 
 /** Bucket start days for the range (oldest first), and the previous period's start. */
-function periods(range: RangeKey, today: Date) {
-  const { unit, count } = RANGES[range];
+function periods({ unit, count }: { unit: Unit; count: number }, today: Date) {
   const starts: Date[] = [];
   let prevStart: Date;
   if (unit === "day") {
@@ -71,6 +86,10 @@ function periods(range: RangeKey, today: Date) {
     const monday = addDays(today, -((today.getUTCDay() + 6) % 7));
     for (let i = count - 1; i >= 0; i--) starts.push(addDays(monday, -7 * i));
     prevStart = addDays(starts[0], -7 * count);
+  } else if (unit === "year") {
+    const jan = new Date(Date.UTC(today.getUTCFullYear(), 0, 1, 12));
+    for (let i = count - 1; i >= 0; i--) starts.push(addMonths(jan, -12 * i));
+    prevStart = addMonths(starts[0], -12 * count);
   } else {
     const first = addMonths(today, 0);
     for (let i = count - 1; i >= 0; i--) starts.push(addMonths(first, -i));
@@ -79,8 +98,8 @@ function periods(range: RangeKey, today: Date) {
   return { starts, prevStart };
 }
 
-function bucketLabels(range: RangeKey, start: Date, next: Date | null) {
-  const { unit } = RANGES[range];
+function bucketLabels(unit: Unit, start: Date, next: Date | null) {
+  if (unit === "year") return { short: String(start.getUTCFullYear()), long: String(start.getUTCFullYear()) };
   if (unit === "day") return { short: String(start.getUTCDate()), long: fmtDay.format(start) };
   if (unit === "week") {
     const end = addDays(next ?? addDays(start, 7), -1);
@@ -99,7 +118,8 @@ export default async function AdminReportsPage({
 }) {
   await requirePermission("report:read");
   const params = await searchParams;
-  const range: RangeKey = params.range && params.range in RANGES ? (params.range as RangeKey) : "6m";
+  const range: RangeKey = RANGE_KEYS.includes(params.range as RangeKey) ? (params.range as RangeKey) : "6m";
+  const allTime = range === "all";
 
   const [tickets, paidByTicket] = await Promise.all([
     prisma.repairTicket.findMany({
@@ -133,13 +153,21 @@ export default async function AdminReportsPage({
   // ── Periods ──
   const today = colomboDay(new Date());
   const todayKey = dayKey(today);
-  const { starts, prevStart } = periods(range, today);
+  // All time starts at the first repair's month; there is no "before" to
+  // compare with, so the previous period is left empty.
+  const earliest = tickets.reduce<Date | null>((min, t) => {
+    const d = t.completedAt && t.completedAt < t.createdAt ? t.completedAt : t.createdAt;
+    return !min || d < min ? d : min;
+  }, null);
+  const shape = allTime ? allTimeRange(colomboDay(earliest ?? new Date()), today) : RANGES[range];
+  const { starts, prevStart: rawPrevStart } = periods(shape, today);
+  const prevStart = allTime ? starts[0] : rawPrevStart;
   const startKeys = starts.map(dayKey);
   const firstKey = startKeys[0];
   const prevKey = dayKey(prevStart);
 
   const buckets: (ChartBucket & { totals: Totals })[] = starts.map((s, i) => {
-    const labels = bucketLabels(range, s, starts[i + 1] ?? null);
+    const labels = bucketLabels(shape.unit, s, starts[i + 1] ?? null);
     return { key: startKeys[i], ...labels, revenue: 0, profit: 0, finished: 0, totals: emptyTotals() };
   });
   const current = emptyTotals();
@@ -222,6 +250,10 @@ export default async function AdminReportsPage({
   const devices = tally((t) => deviceLabel[t.deviceType] ?? t.deviceType);
 
   const rangeLabel = RANGES[range].label.toLowerCase();
+  const since = earliest ? fmtMonthYear.format(colomboDay(earliest)) : null;
+  // All time has nothing before it to compare with.
+  const change = (node: React.ReactNode, note = "Since you started") =>
+    allTime ? <span className="text-sm text-muted-foreground">{note}</span> : node;
   const chartBuckets: ChartBucket[] = buckets.map(({ totals: _t, ...b }) => b);
 
   return (
@@ -233,24 +265,29 @@ export default async function AdminReportsPage({
             Reports
           </h1>
           <p className="mt-1 text-muted-foreground">
-            The last {rangeLabel}, compared with the {rangeLabel} before.
+            {allTime
+              ? since
+                ? `Everything since ${since}.`
+                : "Everything so far."
+              : `The last ${rangeLabel}, compared with the ${rangeLabel} before.`}
           </p>
         </div>
         <nav aria-label="Period" className="flex w-full gap-1 rounded-2xl bg-card p-1 sm:w-auto">
-          {(Object.keys(RANGES) as RangeKey[]).map((key) => (
+          {RANGE_KEYS.map((key) => (
             <Link
               key={key}
               href={`/admin/reports?range=${key}`}
               scroll={false}
               aria-current={key === range ? "page" : undefined}
               className={cn(
-                "flex min-h-11 flex-1 items-center justify-center rounded-xl px-2 text-sm font-bold whitespace-nowrap transition-colors sm:flex-none sm:px-4",
+                "flex min-h-11 flex-1 items-center justify-center rounded-xl px-1.5 text-sm font-bold whitespace-nowrap transition-colors sm:flex-none sm:px-4",
                 key === range
                   ? "bg-primary text-primary-foreground"
                   : "text-muted-foreground hover:bg-accent hover:text-foreground",
               )}
             >
-              {RANGES[key].label}
+              <span className="sm:hidden">{RANGES[key].short}</span>
+              <span className="hidden sm:inline">{RANGES[key].label}</span>
             </Link>
           ))}
         </nav>
@@ -265,9 +302,14 @@ export default async function AdminReportsPage({
               {formatLKR(Math.round(profit))}
             </p>
             <div className="mt-3">
-              <Change now={profit} before={prevProfit} onInk />
+              {allTime ? (
+                <span className="text-sm opacity-75">{since ? `Since ${since}` : "So far"}</span>
+              ) : (
+                <Change now={profit} before={prevProfit} onInk />
+              )}
             </div>
           </div>
+          <Sparkline values={chartBuckets.map((b) => b.profit)} />
           <dl className="grid grid-cols-2 gap-4 border-t border-ink-foreground/15 pt-5 text-sm">
             <div>
               <dt className="opacity-75">Money in</dt>
@@ -288,18 +330,18 @@ export default async function AdminReportsPage({
           <Tile
             label="Repairs finished"
             value={String(current.finished)}
-            change={<Change now={current.finished} before={previous.finished} />}
+            change={change(<Change now={current.finished} before={previous.finished} />)}
           />
           <Tile
             label="Average bill"
             value={formatLKR(Math.round(avgBill))}
-            change={<Change now={avgBill} before={prevAvgBill} />}
+            change={change(<Change now={avgBill} before={prevAvgBill} />)}
           />
           <Tile
             label="Typical repair time"
             value={turnaround === null ? "—" : days(turnaround)}
             change={
-              turnaround !== null && prevTurnaround !== null ? (
+              turnaround !== null && prevTurnaround !== null && !allTime ? (
                 <Change now={turnaround} before={prevTurnaround} lowerIsBetter />
               ) : (
                 <span className="text-sm text-muted-foreground">From booked to finished</span>
@@ -322,13 +364,13 @@ export default async function AdminReportsPage({
       </div>
 
       {/* ── Chart ────────────────────────────────────────── */}
-      <ReportsChart buckets={chartBuckets} unit={RANGES[range].unit} />
+      <ReportsChart key={range} buckets={chartBuckets} unit={shape.unit} />
 
       {/* ── Top lists ────────────────────────────────────── */}
       <div className="grid gap-4 lg:grid-cols-3">
         <RankedCard title="Common problems" items={topIssues} />
         <RankedCard title="Top brands" items={topBrands} />
-        <RankedCard title="Device types" items={devices} linkable={false} />
+        <DonutCard title="Device types" items={devices} />
       </div>
     </div>
   );
@@ -414,19 +456,33 @@ function RankedCard({
         <p className="py-6 text-center text-sm text-muted-foreground">No repairs booked in this period.</p>
       ) : (
         <ul className="-mx-2">
-          {items.map((item) => {
+          {items.map((item, rank) => {
             const body = (
               <>
-                <span className="flex items-baseline justify-between gap-3">
-                  <span className="truncate text-[15px] font-bold">{item.label}</span>
+                <span className="flex items-center justify-between gap-3">
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <span
+                      className={cn(
+                        "grid size-6 shrink-0 place-items-center rounded-lg text-xs font-extrabold tabular-nums",
+                        rank === 0
+                          ? "bg-amber text-ink"
+                          : rank < 3
+                            ? "bg-primary/15 text-primary"
+                            : "bg-secondary text-muted-foreground",
+                      )}
+                    >
+                      {rank + 1}
+                    </span>
+                    <span className="truncate text-[15px] font-bold">{item.label}</span>
+                  </span>
                   <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
                     {item.count} · {Math.round((item.count / total) * 100)}%
                   </span>
                 </span>
-                <span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-secondary">
+                <span className="mt-2 ml-8.5 block h-2.5 overflow-hidden rounded-full bg-secondary">
                   <span
-                    className="block h-full rounded-full bg-primary"
-                    style={{ width: `${(item.count / max) * 100}%` }}
+                    className="report-grow-x block h-full rounded-full bg-gradient-to-r from-primary to-[color-mix(in_oklch,var(--primary),white_35%)]"
+                    style={{ width: `${(item.count / max) * 100}%`, animationDelay: `${rank * 70}ms` }}
                   />
                 </span>
               </>

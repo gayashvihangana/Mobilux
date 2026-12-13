@@ -16,6 +16,7 @@ import {
   TriangleAlert,
   Undo2,
   X,
+  XCircle,
 } from "lucide-react";
 import type {
   DeviceType,
@@ -559,11 +560,17 @@ function CancelRepairForm({ ticketId }: { ticketId: string }) {
 // Shown only while a ticket is SUBMITTED (customer-submitted online, not
 // yet accepted). Accepting moves it to CONFIRMED — the request is agreed,
 // but "Received" is reserved for the device physically arriving at the
-// shop. Reuses updateTicketStatus, so the customer gets the same
-// notification/email as any other timeline step.
+// shop. Declining cancels it with a reason the customer sees. Both reuse
+// updateTicketStatus, so the customer gets the same notification/email as
+// any other timeline step.
 export function AcceptTicketForm({ ticketId }: { ticketId: string }) {
+  const [declining, setDeclining] = useState(false);
   const [state, formAction, pending] = useActionState(updateTicketStatus, null);
   useSuccessToast(state, "Request confirmed — customer notified.");
+
+  if (declining) {
+    return <DeclineRequestForm ticketId={ticketId} onBack={() => setDeclining(false)} />;
+  }
 
   return (
     <form action={formAction} className="space-y-4">
@@ -582,14 +589,64 @@ export function AcceptTicketForm({ ticketId }: { ticketId: string }) {
           className="resize-none"
         />
       </div>
-      <Button type="submit" className="w-full" disabled={pending}>
-        {pending ? (
-          <Loader2 className="size-4 animate-spin" />
-        ) : (
-          <CheckCircle2 className="size-4" />
-        )}
-        {pending ? "Accepting…" : "Accept request"}
-      </Button>
+      <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+        <Button type="submit" disabled={pending}>
+          {pending ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <CheckCircle2 className="size-4" />
+          )}
+          {pending ? "Accepting…" : "Accept request"}
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={pending}
+          onClick={() => setDeclining(true)}
+          className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+        >
+          <XCircle className="size-4" /> Decline
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+// Saying no to an online request: it is cancelled with the reason, which the
+// customer sees on their tracking page, so it never sits in the list waiting.
+function DeclineRequestForm({ ticketId, onBack }: { ticketId: string; onBack: () => void }) {
+  const [state, formAction, pending] = useActionState(updateTicketStatus, null);
+  useSuccessToast(state, "Request declined — customer notified.");
+
+  return (
+    <form
+      action={formAction}
+      className="space-y-3 rounded-2xl border border-destructive/30 bg-destructive/5 p-4"
+    >
+      <input type="hidden" name="ticketId" value={ticketId} />
+      <input type="hidden" name="status" value="CANCELLED" />
+      <FormError state={state} />
+      <Label htmlFor="decline-note" className="font-semibold text-destructive">
+        Why are you declining it?
+      </Label>
+      <Textarea
+        id="decline-note"
+        name="note"
+        rows={3}
+        required
+        autoFocus
+        placeholder="e.g. Sorry, we can't get parts for this model. Shown to the customer."
+        className="resize-none bg-background"
+      />
+      <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+        <Button type="submit" variant="destructive" disabled={pending}>
+          {pending ? <Loader2 className="size-4 animate-spin" /> : <XCircle className="size-4" />}
+          {pending ? "Declining…" : "Decline request"}
+        </Button>
+        <Button type="button" variant="ghost" disabled={pending} onClick={onBack}>
+          Go back
+        </Button>
+      </div>
     </form>
   );
 }

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { auth } from "@/auth";
 import { Logo } from "@/components/logo";
 import { getShopInfo } from "@/lib/settings";
+import { FacebookIcon } from "@/components/shop-photos";
 
 // The landing-page anchors only work for signed-out visitors — anyone with a
 // session is redirected off "/" — so the footer swaps to their own links.
@@ -67,6 +68,16 @@ export async function SiteFooter() {
               {link.label}
             </Link>
           ))}
+          {shop.facebookUrl ? (
+            <a
+              href={shop.facebookUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-11 items-center gap-1.5 px-2 transition-colors hover:text-foreground"
+            >
+              <FacebookIcon className="size-4" /> Facebook
+            </a>
+          ) : null}
         </nav>
         <p className="text-xs text-muted-foreground">
           © {new Date().getFullYear()} {shop.name}

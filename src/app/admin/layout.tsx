@@ -45,6 +45,7 @@ const NAV_GROUPS: { label: string; links: GuardedLink[] }[] = [
       { href: "/admin/suppliers", label: "Suppliers", icon: "suppliers", need: "repair:write" },
       { href: "/admin/loyalty", label: "Loyalty", icon: "loyalty", need: "discount:write" },
       { href: "/admin/testimonials", label: "Reviews", icon: "reviews", need: "review:moderate" },
+      { href: "/admin/website-photos", label: "Website photos", icon: "website", need: "review:moderate" },
     ],
   },
   {

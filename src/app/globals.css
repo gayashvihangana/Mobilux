@@ -398,3 +398,55 @@
     background: white;
   }
 }
+
+/* Reports: lines draw themselves in, bars grow, fills fade up. A path using
+   report-draw sets pathLength="1" so one dash covers the whole line. */
+@layer utilities {
+  .report-draw {
+    stroke-dasharray: 1;
+    animation: report-draw 1.1s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .report-fade {
+    animation: report-fade 0.7s ease-out both;
+  }
+  .report-grow-y {
+    transform-box: fill-box;
+    transform-origin: bottom;
+    animation: report-grow-y 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .report-grow-x {
+    transform-origin: left;
+    animation: report-grow-x 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .report-draw,
+    .report-fade,
+    .report-grow-y,
+    .report-grow-x {
+      animation: none;
+    }
+  }
+}
+@keyframes report-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes report-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes report-grow-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes report-grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}

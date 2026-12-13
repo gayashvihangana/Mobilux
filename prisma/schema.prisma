@@ -440,3 +440,21 @@ model DevicePhoto {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
+
+// Photos the shop puts on its website: phones it has fixed, and customers'
+// feedback (a happy customer, a message or review screenshot). Uploaded on
+// the Website photos page; nothing here comes from a customer's repair.
+enum ShopPhotoKind {
+  WORK
+  REVIEW
+}
+
+model ShopPhoto {
+  id        String        @id @default(cuid())
+  kind      ShopPhotoKind
+  url       String
+  caption   String?
+  createdAt DateTime      @default(now())
+
+  @@index([kind, createdAt])
+}
