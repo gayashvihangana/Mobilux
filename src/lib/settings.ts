@@ -51,6 +51,7 @@ export const SHOP_INFO_KEYS = {
   address: "shop_address",
   hours: "shop_hours",
   whatsapp: "shop_whatsapp",
+  facebookUrl: "shop_facebook_url",
   logoEmoji: "shop_logo_emoji",
   logoUrl: "shop_logo_url",
   accentHue: "shop_accent_hue",
@@ -79,6 +80,8 @@ export type ShopInfo = {
   hours: string;
   /** Digits only, international format. Blank hides every WhatsApp button. */
   whatsapp: string;
+  /** The shop's Facebook page, a full https link. Blank hides the links. */
+  facebookUrl: string;
   /** A single emoji used as the logo mark when there's no uploaded image. */
   logoEmoji: string;
   /** Uploaded logo image. Takes precedence over the emoji. */
@@ -149,6 +152,7 @@ const readShopInfo = unstable_cache(
       whatsapp: (
         map.get(SHOP_INFO_KEYS.whatsapp) ?? SHOP.whatsapp
       ).replace(/\D/g, ""),
+      facebookUrl: map.get(SHOP_INFO_KEYS.facebookUrl) || "",
       logoEmoji: map.get(SHOP_INFO_KEYS.logoEmoji) || "",
       logoUrl: map.get(SHOP_INFO_KEYS.logoUrl) || "",
       accentHue: normalizeHue(

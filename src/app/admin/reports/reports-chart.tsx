@@ -17,9 +17,10 @@ export type ChartBucket = {
 };
 
 const METRICS = {
-  revenue: { label: "Money in", money: true },
-  profit: { label: "Profit", money: true },
-  finished: { label: "Repairs finished", money: false },
+  revenue: { label: "Money in", money: true, color: "var(--primary)", text: "var(--primary)", kind: "line" },
+  profit: { label: "Profit", money: true, color: "var(--success)", text: "var(--success)", kind: "line" },
+  // Amber is too light for text on white; its words use the warning shade.
+  finished: { label: "Repairs finished", money: false, color: "var(--amber)", text: "var(--warning)", kind: "bars" },
 } as const;
 type Metric = keyof typeof METRICS;
 
@@ -31,7 +32,7 @@ export function ReportsChart({
   unit,
 }: {
   buckets: ChartBucket[];
-  unit: "day" | "week" | "month";
+  unit: "day" | "week" | "month" | "year";
 }) {
   const [metric, setMetric] = useState<Metric>("revenue");
   const [view, setView] = useState<"chart" | "table">("chart");
@@ -57,7 +58,13 @@ export function ReportsChart({
                 metric === key ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
               )}
             >
-              {METRICS[key].label}
+              <span className="inline-flex items-center gap-2">
+                <span
+                  className={cn("size-2.5 rounded-full transition-transform", metric === key && "scale-125")}
+                  style={{ background: METRICS[key].color }}
+                />
+                {METRICS[key].label}
+              </span>
             </button>
           ))}
         </div>
@@ -71,9 +78,14 @@ export function ReportsChart({
         </button>
       </div>
 
-      <p className="mt-4 text-sm text-muted-foreground">
-        {m.label} by {unit}, {fmt(total)} in all
-      </p>
+      <div className="mt-5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <p className="font-display text-3xl font-extrabold tracking-tight tabular-nums" style={{ color: m.text }}>
+          {fmt(total)}
+        </p>
+        <p className="text-sm text-muted-foreground">
+          {m.label.toLowerCase()} in all, by {unit}
+        </p>
+      </div>
 
       {total === 0 && view === "chart" ? (
         <p className="py-16 text-center text-sm text-muted-foreground">
@@ -103,7 +115,7 @@ export function ReportsChart({
           </table>
         </div>
       ) : (
-        <LineChart buckets={buckets} metric={metric} money={m.money} unit={unit} />
+        <LineChart key={metric} buckets={buckets} metric={metric} money={m.money} unit={unit} color={m.color} kind={m.kind} />
       )}
     </section>
   );

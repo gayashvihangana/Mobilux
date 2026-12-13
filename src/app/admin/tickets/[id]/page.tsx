@@ -344,8 +344,9 @@ export default async function AdminTicketDetailPage({
             New repair request
           </h2>
           <p className="mt-1 mb-4 text-sm text-muted-foreground">
-            Sent online by the customer. Accepting asks them to bring the
-            device in; mark it received once it is at the shop.
+            Sent online by the customer. Call or WhatsApp them first: accept
+            once they are happy to go ahead, and mark it received when the
+            device is at the shop. Decline if you can&apos;t take it.
           </p>
           <AcceptTicketForm ticketId={ticket.id} />
         </section>

@@ -79,12 +79,15 @@ import {
 } from "@/lib/devices";
 import { deviceShape } from "@/lib/device-art";
 import {
+  adviceFor,
   findProblem,
   PROBLEM_GROUPS,
   problemText,
   type ProblemIcon,
 } from "@/lib/repair-problems";
 import { DeviceArt } from "@/components/device-art";
+import { ShopProof, type ShopPhotoItem } from "@/components/shop-photos";
+import { WhatsAppIcon } from "@/components/whatsapp";
 import { FileInput } from "@/components/forms/file-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -174,7 +177,7 @@ const POPULAR_BRANDS = [
 const BRANDS = Object.keys(DEVICE_CATALOG);
 const NOT_SURE_MODEL = "Not sure of the model";
 
-type Step = "group" | "choice" | "describe" | "brand" | "model" | "you";
+type Step = "group" | "choice" | "describe" | "brand" | "model" | "advice" | "you";
 
 type Answers = {
   groupId: string | null;
@@ -218,6 +221,9 @@ function brandName(typed: string): string {
 export function FixFlow({
   photos,
   popular,
+  whatsapp,
+  facebookUrl,
+  workPhotos,
   aside,
 }: {
   /** The shop's own model photos, by devicePhotoKey. */
@@ -226,6 +232,12 @@ export function FixFlow({
   popular: Record<string, string[]>;
   /** Shown under the summary on wide screens: contact buttons. */
   aside?: ReactNode;
+  /** The shop's WhatsApp number, digits only; blank hides the button. */
+  whatsapp: string;
+  /** The shop's Facebook page; blank hides the link. */
+  facebookUrl: string;
+  /** Photos of phones the shop has fixed, shown before they send. */
+  workPhotos: ShopPhotoItem[];
 }) {
   const [state, formAction, pending] = useActionState(createTicket, null);
   const [step, setStep] = useState<Step>("group");
@@ -328,7 +340,8 @@ export function FixFlow({
   const phases = [
     { label: "Problem", steps: problemSteps },
     { label: "Phone", steps: ["brand", "model"] as Step[] },
-    { label: "You", steps: ["you"] as Step[] },
+    { label: "Advice", steps: ["advice"] as Step[] },
+    { label: "Send", steps: ["you"] as Step[] },
   ];
   const order = phases.flatMap((p) => p.steps);
   const at = Math.max(0, order.indexOf(step));
@@ -344,7 +357,7 @@ export function FixFlow({
 
   if (step === "group") {
     question = "What happened to your phone?";
-    lead = "Pick the closest one. You can tell us more later.";
+    lead = "Pick the closest one. Asking is free, and you can tell us more later.";
     body = (
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
         {PROBLEM_GROUPS.map((g) => (
@@ -432,7 +445,7 @@ export function FixFlow({
         }
         onModel={(brand, model) => {
           setA((x) => ({ ...x, brand, model }));
-          go("you");
+          go("advice");
         }}
       />
     );
@@ -449,14 +462,74 @@ export function FixFlow({
         onModel={(model) =>
           pick(model, () => {
             setA((x) => ({ ...x, model }));
-            go("you");
+            go("advice");
           })
         }
       />
     );
+  } else if (step === "advice" && group && choice) {
+    const advice = adviceFor(group.id, choice.id);
+    const phoneName = `${a.brand} ${a.model === NOT_SURE_MODEL ? "" : a.model}`.trim();
+    const chatHref = whatsapp
+      ? `https://wa.me/${whatsapp}?text=${encodeURIComponent(
+          `Hi! My ${phoneName} has a problem: ${text?.title ?? group.label}. Can you help?`,
+        )}`
+      : null;
+    question = "Here's what we think";
+    lead = `For your ${phoneName}. We'll confirm it once we see the phone.`;
+    body = (
+      <div className="space-y-4">
+        <div className="flex gap-4 rounded-2xl bg-secondary p-4 sm:p-5">
+          <DeviceArt
+            device={{ deviceType, brand: a.brand, model: modelForArt }}
+            photo={photoOf(a.brand, modelForArt)}
+            className="hidden h-28 shrink-0 sm:block"
+          />
+          <div className="min-w-0 space-y-4">
+            <div>
+              <p className="text-xs font-bold tracking-wide text-muted-foreground uppercase">Probably</p>
+              <p className="mt-1 text-lg leading-snug font-bold">{advice.likely}</p>
+            </div>
+            <div>
+              <p className="text-xs font-bold tracking-wide text-muted-foreground uppercase">We suggest</p>
+              <p className="mt-1 flex items-start gap-2 text-lg leading-snug font-extrabold text-primary">
+                <Wrench className="mt-1 size-5 shrink-0" />
+                {advice.fix}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {advice.urgent ? (
+          <p className="flex items-start gap-3 rounded-2xl bg-warning-soft p-4 text-sm font-semibold text-warning">
+            <TriangleAlert className="mt-0.5 size-5 shrink-0" />
+            {advice.urgent}
+          </p>
+        ) : null}
+
+        <FreeNote />
+
+        {workPhotos.length > 0 || facebookUrl ? (
+          <ShopProof photos={workPhotos} facebookUrl={facebookUrl} />
+        ) : null}
+
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          <Button type="button" size="lg" className="h-14 rounded-2xl text-base" onClick={() => go("you")}>
+            Yes, send a free request <ChevronRight />
+          </Button>
+          {chatHref ? (
+            <Button asChild size="lg" variant="secondary" className="h-14 rounded-2xl text-base">
+              <a href={chatHref} target="_blank" rel="noopener noreferrer">
+                <WhatsAppIcon className="size-5" /> Ask on WhatsApp first
+              </a>
+            </Button>
+          ) : null}
+        </div>
+      </div>
+    );
   } else if (step === "you" && group && choice) {
     question = "Where can we reach you?";
-    lead = "We'll call you with a price before any work starts.";
+    lead = "We'll call or WhatsApp you to talk it through. Nothing starts until you say OK.";
     body = (
       <div className="space-y-5">
         {/* What they picked, with a way back to each part. */}
@@ -575,7 +648,7 @@ export function FixFlow({
         </Button>
         <p className="flex items-start gap-2 text-sm text-muted-foreground">
           <ShieldCheck className="mt-0.5 size-4 shrink-0 text-success" />
-          No account needed, and nothing to pay now. You&apos;ll get a link to follow your repair.
+          Free, and no obligation. We only start if you say OK. You&apos;ll get a link to follow your request.
         </p>
       </div>
     );
@@ -604,7 +677,7 @@ export function FixFlow({
             </button>
           ) : (
             <span className="shrink-0 rounded-full bg-primary/10 px-3 py-1.5 text-sm font-bold text-primary">
-              Takes a minute
+              Free · 1 minute
             </span>
           )}
           <ol className="flex flex-1 gap-1.5" aria-label={`Step ${at + 1} of ${order.length}`}>
@@ -663,6 +736,13 @@ export function FixFlow({
           </div>
         </form>
 
+        {step === "group" ? (
+          <p className="mt-5 flex items-start gap-2 text-sm text-muted-foreground">
+            <ShieldCheck className="mt-0.5 size-4 shrink-0 text-success" />
+            Free to ask, no account needed. We only start if you say OK.
+          </p>
+        ) : null}
+
         {history.length > 1 && step !== "you" ? (
           <button
             type="button"
@@ -702,8 +782,8 @@ export function FixFlow({
           <p className="font-display text-lg font-extrabold">What happens next</p>
           <ol className="mt-3 space-y-3 text-sm">
             {[
-              "We call you with a price.",
-              "You bring the phone in.",
+              "We call or WhatsApp you with a price.",
+              "Only if you say OK, bring the phone in.",
               "Follow the repair from your phone.",
             ].map((t, i) => (
               <li key={t} className="flex items-start gap-3">
@@ -1102,6 +1182,26 @@ function SummaryRow({ label, children }: { label: string; children: ReactNode })
       <dt className="text-xs font-semibold tracking-wide uppercase opacity-70">{label}</dt>
       <dd className="mt-0.5 font-bold">{children ?? <span className="opacity-50">Not picked yet</span>}</dd>
     </div>
+  );
+}
+
+/** Said where they decide: asking costs nothing and commits them to nothing. */
+function FreeNote() {
+  return (
+    <ul className="space-y-2 rounded-2xl bg-success/10 p-4 text-sm font-semibold">
+      {[
+        "Sending a request is free. So is picking the problem and phone.",
+        "We call or WhatsApp you to talk it through and give you a price.",
+        "Only if you're OK with it do we start. No pressure.",
+      ].map((t) => (
+        <li key={t} className="flex items-start gap-2.5">
+          <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-success text-white">
+            <Check className="size-3.5" strokeWidth={3} />
+          </span>
+          {t}
+        </li>
+      ))}
+    </ul>
   );
 }
 

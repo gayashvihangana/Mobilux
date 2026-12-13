@@ -205,6 +205,19 @@ const FIELD_SCHEMAS = {
       (v) => v === "" || (v.length >= 8 && v.length <= 15),
       "Enter the number with its country code, digits only",
     ),
+  // Linked from the home page, so only a real web address is kept.
+  facebookUrl: z
+    .string()
+    .trim()
+    .max(300)
+    .refine((v) => {
+      if (v === "") return true;
+      try {
+        return new URL(v).protocol === "https:";
+      } catch {
+        return false;
+      }
+    }, "Paste the full link, starting with https://"),
   logoEmoji: emojiSchema,
   accentHue: z.coerce.number().refine(Number.isFinite, "Pick a brand colour"),
   weekHours: z.string().max(2000),

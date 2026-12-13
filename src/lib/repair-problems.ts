@@ -289,3 +289,275 @@ export function problemText(
   if (extra) lines.push("", `Anything else: ${extra}`);
   return { title, description: lines.join("\n") };
 }
+
+// ── What it probably is, and what we suggest ─────────────────────────
+// Shown once the customer has picked the problem and the phone, before they
+// send the request. Worded as a likely cause, never a promise: the shop
+// confirms it after looking at the phone, and tells them the price first.
+
+export type Advice = {
+  /** "Probably…": the likely cause, in plain words. */
+  likely: string;
+  /** The repair the shop would suggest. */
+  fix: string;
+  /** Said plainly when acting fast or stopping something matters. */
+  urgent?: string;
+};
+
+const ADVICE: Record<string, Advice> = {
+  "screen/cracked": {
+    likely: "The top glass is broken, but the display under it still works.",
+    fix: "Screen glass replacement. If the touch acts up too, a full screen.",
+  },
+  "screen/line": {
+    likely: "The display panel is damaged, often after a drop or pressure. Sometimes it's only the screen connector.",
+    fix: "Screen replacement. We check the connector first, in case that's all it is.",
+  },
+  "screen/green-white": {
+    likely: "The OLED display has failed. Common on iPhones and Samsungs after a knock, or with age.",
+    fix: "OLED screen replacement.",
+  },
+  "screen/no-picture": {
+    likely: "The screen or its connection has failed, while the phone itself still works.",
+    fix: "Screen replacement, or a display-circuit repair on the board if the screen is fine.",
+  },
+  "screen/touch": {
+    likely: "The touch layer of the screen is damaged. Less often, a touch chip on the board.",
+    fix: "Screen replacement in most cases. Board repair if the touch chip is the problem.",
+  },
+  "screen/flicker": {
+    likely: "A loose or damaged display connector, or a screen that's starting to fail.",
+    fix: "Connector check and clean first, then screen replacement if needed.",
+  },
+  "screen/spots": {
+    likely: "The display is cracked inside and the 'ink' is spreading.",
+    fix: "Screen replacement, before the spots grow.",
+    urgent: "These spots usually spread, so it's better not to wait.",
+  },
+  "screen/dim": {
+    likely: "The screen or its backlight is failing, or a low-quality screen was fitted before.",
+    fix: "Screen replacement, or backlight repair on the board.",
+  },
+  "power/dead": {
+    likely: "Usually a dead battery, a charging problem, or a fault on the board.",
+    fix: "Battery and charging test first, then chip-level board repair if needed.",
+  },
+  "power/dead-charging": {
+    likely: "A power surge or a bad charger damaged the charging chip on the board.",
+    fix: "Charging chip (power IC) repair on the board.",
+  },
+  "power/dead-drop": {
+    likely: "A connector came loose, or a joint on the board cracked from the fall.",
+    fix: "Inspection, then board repair.",
+  },
+  "power/dead-wet": {
+    likely: "Water shorted the board and is corroding it.",
+    fix: "Ultrasonic cleaning and board repair.",
+    urgent: "Don't charge it or try to turn it on. Bring it in as soon as you can.",
+  },
+  "power/drains": {
+    likely: "The battery is worn out, or something is using power in the background.",
+    fix: "Battery health check, then battery replacement.",
+  },
+  "power/shuts-off": {
+    likely: "The battery is worn out and can't keep the phone running.",
+    fix: "Battery replacement.",
+  },
+  "power/swollen": {
+    likely: "The battery is swelling. This is not safe to keep using.",
+    fix: "Battery replacement, as soon as possible.",
+    urgent: "Stop charging it, and don't press on the screen or back.",
+  },
+  "power/hot": {
+    likely: "A failing battery, a short on the board, or an app working too hard.",
+    fix: "Heat check, then battery or board repair.",
+  },
+  "restart/logo-loop": {
+    likely: "Damaged software, or a hardware fault (often the battery, memory or a chip) that keeps restarting it.",
+    fix: "Software repair first, keeping your data where we can. Board repair if it's hardware.",
+  },
+  "restart/restarts": {
+    likely: "Usually a weak battery or a loose part. Sometimes the software.",
+    fix: "Battery and hardware check, then the right fix.",
+  },
+  "restart/slow": {
+    likely: "Full storage, old software, or the phone's memory wearing out.",
+    fix: "Clean-up and software reinstall, keeping your data where we can.",
+  },
+  "restart/locked": {
+    likely: "The phone is locked by its password or pattern.",
+    fix: "Unlocking by resetting the phone. Bring proof it's yours. Data may be lost.",
+  },
+  "restart/update": {
+    likely: "An update stopped halfway and the software is damaged.",
+    fix: "Software repair and reinstall.",
+  },
+  "restart/virus": {
+    likely: "A harmful app is showing ads or using your data.",
+    fix: "Clean-up and removing the bad apps.",
+  },
+  "restart/backup": {
+    likely: "You need your photos, contacts or chats saved or moved.",
+    fix: "Data backup, and moving it to your new phone if you like.",
+  },
+  "water/works-strange": {
+    likely: "Water is inside and starting to corrode the board.",
+    fix: "Ultrasonic cleaning and drying, before it gets worse.",
+    urgent: "Corrosion keeps spreading. The sooner it's cleaned, the better.",
+  },
+  "water/no-power": {
+    likely: "Water shorted the board.",
+    fix: "Ultrasonic cleaning and board repair.",
+    urgent: "Don't charge it or try to turn it on. Bring it in as soon as you can.",
+  },
+  "water/screen": {
+    likely: "Water got in behind the screen.",
+    fix: "Cleaning and drying. Screen replacement if the display is damaged.",
+  },
+  "water/sound": {
+    likely: "Water in the speaker or microphone.",
+    fix: "Cleaning, or speaker or microphone replacement.",
+  },
+  "water/charging": {
+    likely: "Corrosion in the charging port.",
+    fix: "Port cleaning, or charging port replacement.",
+  },
+  "water/camera": {
+    likely: "Moisture inside the camera.",
+    fix: "Cleaning and drying, or camera replacement.",
+  },
+  "charging/not-charging": {
+    likely: "A faulty charging port, cable or charging chip.",
+    fix: "Port check and cleaning, then charging port replacement or charging chip repair.",
+  },
+  "charging/angle": {
+    likely: "The charging port is worn or loose.",
+    fix: "Charging port replacement.",
+  },
+  "charging/slow": {
+    likely: "Dirt in the port, a weak cable, or a worn battery.",
+    fix: "Port cleaning and a battery check.",
+  },
+  "charging/moisture": {
+    likely: "Liquid or dirt in the charging port.",
+    fix: "Port cleaning and drying.",
+  },
+  "charging/wireless": {
+    likely: "The wireless charging coil or its connection is damaged.",
+    fix: "Wireless charging coil repair.",
+  },
+  "charging/on-off": {
+    likely: "A loose or dirty charging port.",
+    fix: "Port cleaning, or charging port replacement.",
+  },
+  "sound/earpiece": {
+    likely: "The earpiece is blocked with dirt, or has failed.",
+    fix: "Earpiece cleaning or replacement.",
+  },
+  "sound/speaker": {
+    likely: "The loudspeaker has failed or is blocked.",
+    fix: "Loudspeaker replacement.",
+  },
+  "sound/crackly": {
+    likely: "The speaker is damaged or blocked.",
+    fix: "Speaker cleaning or replacement.",
+  },
+  "sound/mic": {
+    likely: "The microphone is blocked or damaged.",
+    fix: "Microphone cleaning or replacement.",
+  },
+  "sound/headphone-mode": {
+    likely: "Dirt or moisture in the port makes the phone think headphones are plugged in.",
+    fix: "Port cleaning, or port replacement.",
+  },
+  "camera/back": {
+    likely: "The camera or its connector has failed.",
+    fix: "Back camera replacement.",
+  },
+  "camera/front": {
+    likely: "The selfie camera or its connector has failed.",
+    fix: "Front camera replacement.",
+  },
+  "camera/blurry": {
+    likely: "The focus part of the camera is damaged, or the lens is dirty or cracked.",
+    fix: "Lens cleaning, or camera replacement.",
+  },
+  "camera/shaking": {
+    likely: "The camera's stabiliser is damaged, often by a drop or a motorbike mount.",
+    fix: "Camera replacement.",
+  },
+  "camera/glass": {
+    likely: "The glass cover over the camera is broken.",
+    fix: "Camera glass replacement. Usually quick.",
+  },
+  "camera/flash": {
+    likely: "The flash light or its circuit has failed.",
+    fix: "Flash repair, or a small board repair.",
+  },
+  "buttons/power-button": {
+    likely: "The button or its thin cable inside is worn.",
+    fix: "Power button cable replacement.",
+  },
+  "buttons/volume": {
+    likely: "The buttons or their thin cable inside are worn.",
+    fix: "Volume button cable replacement.",
+  },
+  "buttons/back-glass": {
+    likely: "The back glass is broken.",
+    fix: "Back glass replacement.",
+  },
+  "buttons/bent": {
+    likely: "The frame or body is bent or broken.",
+    fix: "Body or frame replacement.",
+  },
+  "buttons/face-id": {
+    likely: "The Face ID or fingerprint sensor, or its cable, is damaged. Often after a drop or water.",
+    fix: "Sensor check, and repair where it can be done.",
+  },
+  "buttons/vibrate": {
+    likely: "The vibration motor has failed.",
+    fix: "Vibration motor replacement.",
+  },
+  "network/no-service": {
+    likely: "A fault in the antenna or the network chip, or a wrong network setting.",
+    fix: "Settings check, then antenna or board repair.",
+  },
+  "network/sim": {
+    likely: "The SIM reader is damaged, or there is a fault on the board.",
+    fix: "SIM reader repair.",
+  },
+  "network/calls": {
+    likely: "A fault in the antenna or the network chip.",
+    fix: "Network check, then board repair.",
+  },
+  "network/data": {
+    likely: "Network settings, or a fault in the network chip.",
+    fix: "Settings reset, then board repair if needed.",
+  },
+  "network/wifi": {
+    likely: "The Wi-Fi chip or antenna. A greyed-out Wi-Fi switch is usually the chip.",
+    fix: "Wi-Fi chip-level repair.",
+  },
+  "network/bluetooth": {
+    likely: "The Bluetooth chip or antenna.",
+    fix: "Chip-level repair on the board.",
+  },
+  "other/not-sure": {
+    likely: "We need to see the phone to know.",
+    fix: "A full check at the shop.",
+  },
+  "other/many": {
+    likely: "A few different things need fixing.",
+    fix: "A full check, then one price for everything.",
+  },
+};
+
+const UNKNOWN: Advice = {
+  likely: "We need to look at it to be sure.",
+  fix: "A check at the shop, then we tell you the fix and the price.",
+};
+
+/** What the phone probably has, and the repair we would suggest. */
+export function adviceFor(groupId: string | null, choiceId: string | null): Advice {
+  return ADVICE[`${groupId}/${choiceId}`] ?? UNKNOWN;
+}

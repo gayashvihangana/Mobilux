@@ -99,6 +99,7 @@ export function ProfileFields({
     tagline: string;
     phone: string;
     whatsapp: string;
+    facebookUrl: string;
     email: string;
     address: string;
     logoUrl: string;
@@ -175,6 +176,15 @@ export function ProfileFields({
           hint="With 94, no leading 0. Blank hides WhatsApp buttons."
         />
         <TextField name="email" label="Email" defaultValue={info.email} type="email" />
+        <TextField
+          name="facebookUrl"
+          label="Facebook page"
+          defaultValue={info.facebookUrl}
+          type="url"
+          placeholder="https://facebook.com/yourshop"
+          hint="Shown on the website. Blank hides it."
+          className="sm:col-span-2 xl:col-span-3"
+        />
         <TextField
           name="address"
           label="Address"
