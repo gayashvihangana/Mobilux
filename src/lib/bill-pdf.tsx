@@ -251,11 +251,16 @@ function BillPdf({
           ))}
           {bill.extraReceived > 0 ? (
             <View style={[s.between, { marginBottom: 3 }]}>
-              <Text style={s.text}>Extra received</Text>
+              <Text style={s.text}>Appreciation · thank you</Text>
               <Text style={s.text}>{money(bill.extraReceived)}</Text>
             </View>
           ) : null}
-          {bill.isSettled ? (
+          {bill.isSettled && bill.extraReceived > 0 ? (
+            <View style={[s.between, { borderTopWidth: 0.75, borderTopColor: C.line, paddingTop: 5, marginTop: 2 }]}>
+              <Text style={[s.bold, { fontSize: 12, color: C.green }]}>Paid in full + appreciation</Text>
+              <Text style={[s.bold, { fontSize: 12, color: C.green }]}>LKR {money(bill.total + bill.extraReceived)}</Text>
+            </View>
+          ) : bill.isSettled ? (
             <View style={[s.between, { borderTopWidth: 0.75, borderTopColor: C.line, paddingTop: 5, marginTop: 2 }]}>
               <Text style={[s.bold, { fontSize: 11, color: C.green }]}>Balance</Text>
               <Text style={[s.bold, { fontSize: 11, color: C.green }]}>LKR {money(0)}</Text>

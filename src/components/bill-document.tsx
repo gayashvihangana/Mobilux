@@ -249,11 +249,16 @@ export function BillDocument({
           ))}
           {bill.extraReceived > 0 ? (
             <div className="flex justify-between text-neutral-600">
-              <span>Extra received</span>
+              <span>Appreciation · thank you</span>
               <span className="tabular-nums">{money(bill.extraReceived)}</span>
             </div>
           ) : null}
-          {bill.isSettled ? (
+          {bill.isSettled && bill.extraReceived > 0 ? (
+            <div className="mt-1 flex justify-between rounded bg-green-50 px-2.5 py-2 text-[17px] font-extrabold text-green-800">
+              <span>Paid in full + appreciation</span>
+              <span className="tabular-nums">LKR {money(bill.total + bill.extraReceived)}</span>
+            </div>
+          ) : bill.isSettled ? (
             <div className="mt-1 flex justify-between border-t border-neutral-200 pt-2 text-[15px] font-extrabold text-green-800">
               <span>Balance</span>
               <span className="tabular-nums">LKR {money(0)}</span>

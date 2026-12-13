@@ -1014,9 +1014,12 @@ export function PickedUpDialog({
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<(typeof PAYMENT_METHODS)[number]>("Cash");
   const [comment, setComment] = useState(defaultComment);
+  // Paid more than owed: give the difference back (usual) or keep it.
+  const [giveChange, setGiveChange] = useState(true);
 
   useEffect(() => {
     if (!open) return;
+    setGiveChange(true);
     let live = true;
     setLoaded(false);
     setOwed(null);
@@ -1053,7 +1056,7 @@ export function PickedUpDialog({
         onSave({
           comment,
           note: note.trim() || undefined,
-          payment: asking && value > 0 ? { amount: value, method, change: over } : undefined,
+          payment: asking && value > 0 ? { amount: value, method, change: giveChange ? over : 0 } : undefined,
         });
       }}
       footer={
@@ -1132,7 +1135,7 @@ export function PickedUpDialog({
               {other != null && other > 0 ? (
                 <p className="text-xs text-muted-foreground">
                   {over > 0
-                    ? `Give ${formatLKR(over)} change.`
+                    ? `That's ${formatLKR(over)} more than the bill.`
                     : other < balance
                       ? `${formatLKR(balance - other)} will still be owed.`
                       : "Pays the bill in full."}
@@ -1141,6 +1144,29 @@ export function PickedUpDialog({
             </div>
           ) : choice === "none" ? (
             <p className="text-xs text-muted-foreground">{formatLKR(balance)} will still be owed on the bill.</p>
+          ) : null}
+          {choice === "other" && over > 0 ? (
+            <div className="grid grid-cols-2 gap-2 sm:max-w-sm">
+              {(
+                [
+                  [true, `Give ${formatLKR(over)} change`],
+                  [false, "Keep as appreciation"],
+                ] as const
+              ).map(([v, text]) => (
+                <button
+                  key={String(v)}
+                  type="button"
+                  aria-pressed={giveChange === v}
+                  onClick={() => setGiveChange(v)}
+                  className={cn(
+                    "min-h-11 rounded-xl px-3 text-sm font-bold",
+                    giveChange === v ? "bg-primary/10 text-primary ring-2 ring-primary" : "bg-secondary",
+                  )}
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
           ) : null}
           {choice !== "none" ? (
             <div className="flex flex-wrap gap-2">
