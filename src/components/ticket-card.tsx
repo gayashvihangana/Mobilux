@@ -1,17 +1,11 @@
 import Link from "next/link";
-import { ChevronRight, Laptop, Smartphone, Tablet, Watch, Wrench } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import type { DeviceType, TicketStatus } from "@prisma/client";
 import { StatusBadge } from "@/components/status-badge";
+import { DeviceArt } from "@/components/device-art";
+import { devicePhotos } from "@/lib/device-photos";
 import { STATUS_PIPELINE } from "@/lib/status";
 import { cn, formatDate } from "@/lib/utils";
-
-const deviceIcons: Record<DeviceType, typeof Smartphone> = {
-  PHONE: Smartphone,
-  TABLET: Tablet,
-  LAPTOP: Laptop,
-  SMARTWATCH: Watch,
-  OTHER: Wrench,
-};
 
 export function ticketProgress(status: TicketStatus) {
   if (status === "CANCELLED") return 0;
@@ -19,7 +13,7 @@ export function ticketProgress(status: TicketStatus) {
   return (index + 1) / STATUS_PIPELINE.length;
 }
 
-export function TicketCard({
+export async function TicketCard({
   ticket,
   href,
 }: {
@@ -35,7 +29,7 @@ export function TicketCard({
   };
   href: string;
 }) {
-  const Icon = deviceIcons[ticket.deviceType];
+  const photo = (await devicePhotos())(ticket);
   const progress = ticketProgress(ticket.status);
   const deviceName =
     [ticket.brand, ticket.model].filter(Boolean).join(" ") || "Device";
@@ -47,8 +41,8 @@ export function TicketCard({
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3.5">
-          <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-primary/25 bg-primary/10">
-            <Icon className="size-5 text-primary" />
+          <span className="grid size-12 shrink-0 place-items-center rounded-xl border border-primary/25 bg-primary/10">
+            <DeviceArt device={ticket} photo={photo} className="h-10" body="fill-primary" />
           </span>
           <div className="min-w-0">
             <p className="truncate font-semibold">{deviceName}</p>

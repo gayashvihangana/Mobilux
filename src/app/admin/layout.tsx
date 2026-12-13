@@ -60,6 +60,7 @@ const NAV_GROUPS: { label: string; links: GuardedLink[] }[] = [
   {
     label: "Setup",
     links: [
+      { href: "/admin/phone-pictures", label: "Phone pictures", icon: "pictures", need: "repair:write" },
       { href: "/admin/staff", label: "Staff", icon: "staff", need: "staff:manage" },
       { href: "/admin/settings", label: "Settings", icon: "settings", need: "settings:write" },
     ],

@@ -4,6 +4,8 @@ import { getShopInfo, shopWhatsappLink } from "@/lib/settings";
 import type { PublicTicket } from "@/lib/track";
 import { StatusHistory, StatusStepper } from "@/components/status-timeline";
 import { StatusBadge } from "@/components/status-badge";
+import { DeviceArt } from "@/components/device-art";
+import { devicePhotos } from "@/lib/device-photos";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/utils";
 
@@ -24,7 +26,7 @@ export async function TrackResult({ ticket }: { ticket: PublicTicket }) {
     [ticket.brand, ticket.model].filter(Boolean).join(" ") ||
     DEVICE_LABEL[ticket.deviceType];
 
-  const shopInfo = await getShopInfo();
+  const [shopInfo, photoOf] = await Promise.all([getShopInfo(), devicePhotos()]);
   const timelineCtx = {
     deviceName,
     location: shopInfo.address,
@@ -47,7 +49,11 @@ export async function TrackResult({ ticket }: { ticket: PublicTicket }) {
     <div className="mt-10 space-y-6">
       <div className="rounded-2xl border border-border bg-card p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
+          <div className="flex min-w-0 items-center gap-4">
+            <span className="grid size-16 shrink-0 place-items-center rounded-2xl border border-primary/25 bg-primary/10">
+              <DeviceArt device={ticket} photo={photoOf(ticket)} className="h-13" body="fill-primary" />
+            </span>
+            <div className="min-w-0">
             <p className="font-mono text-sm text-muted-foreground">
               {ticket.ticketNumber}
             </p>
@@ -60,6 +66,7 @@ export async function TrackResult({ ticket }: { ticket: PublicTicket }) {
                 ? ` · Completed ${formatDate(ticket.completedAt)}`
                 : ""}
             </p>
+            </div>
           </div>
           <StatusBadge status={ticket.status} />
         </div>

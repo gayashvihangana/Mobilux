@@ -8,7 +8,8 @@ import { statusLabel, statusRank } from "@/lib/status";
 import { cn, formatLKR } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { NextStepButton } from "@/components/admin/next-step-button";
-import { PhoneGlyph } from "@/components/admin/phone-glyph";
+import { DeviceArt } from "@/components/device-art";
+import { devicePhotos } from "@/lib/device-photos";
 import { QuickRepairForm } from "./tickets/new/quick-repair-form";
 
 export const metadata: Metadata = {
@@ -82,7 +83,7 @@ export default async function TodayPage() {
   const now = new Date();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
 
-  const [active, ready, readyCount, unpaid, monthTickets, paidByTicket] =
+  const [active, ready, readyCount, unpaid, monthTickets, paidByTicket, photoOf] =
     await Promise.all([
       prisma.repairTicket.findMany({
         where: { status: { in: [...ACTIVE_STATUSES] }, archivedAt: null },
@@ -90,6 +91,7 @@ export default async function TodayPage() {
         select: {
           id: true,
           ticketNumber: true,
+          deviceType: true,
           brand: true,
           model: true,
           issueTitle: true,
@@ -149,6 +151,7 @@ export default async function TodayPage() {
             _sum: { amount: true },
           })
         : Promise.resolve([]),
+      devicePhotos(),
     ]);
 
   // The repair furthest along is the one closest to money and a free bench
@@ -250,10 +253,12 @@ export default async function TodayPage() {
                   </Link>
                 </Button>
               </div>
-              <PhoneGlyph
+              <DeviceArt
+                device={next}
+                photo={photoOf(next)}
                 body="fill-ink-foreground"
                 screen="fill-primary"
-                className="pointer-events-none absolute -right-2 -bottom-16 hidden w-40 rotate-[10deg] sm:block"
+                className="pointer-events-none absolute -right-6 -bottom-16 hidden h-72 rotate-[10deg] sm:block"
               />
             </>
           ) : (
@@ -427,7 +432,7 @@ export default async function TodayPage() {
                       stale ? "bg-warning-tint" : "bg-accent",
                     )}
                   >
-                    <PhoneGlyph className="h-9" screen="fill-primary/60" />
+                    <DeviceArt device={t} photo={photoOf(t)} className="h-11" screen="fill-primary/60" />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[15px] font-extrabold">

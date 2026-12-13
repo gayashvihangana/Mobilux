@@ -8,19 +8,16 @@ import {
   Camera,
   CircleAlert,
   Clock,
-  Laptop,
   NotebookPen,
   Package,
   Pencil,
   ScanSearch,
   ShieldCheck,
-  Smartphone,
-  Tablet,
-  Watch,
   Wrench,
   type LucideIcon,
 } from "lucide-react";
 import { JournalNote } from "@/components/journal-note";
+import { DeviceArt } from "@/components/device-art";
 import type { PartEntry } from "@/lib/parts";
 import type { ReceivedItem } from "@/lib/received-items";
 import { cn, formatDate, formatLKR } from "@/lib/utils";
@@ -40,18 +37,13 @@ const TILE: Record<Tone, string> = {
   destructive: "bg-destructive/10 text-destructive",
 };
 
-const DEVICE_ICON: Record<DeviceType, LucideIcon> = {
-  PHONE: Smartphone,
-  TABLET: Tablet,
-  LAPTOP: Laptop,
-  SMARTWATCH: Watch,
-  OTHER: Smartphone,
-};
-
 export type WarrantyLine = { item: string; period: string; cover: string | null; until: Date | null };
 
 export function RepairDetails({
   deviceType,
+  brand,
+  model,
+  photo,
   deviceLabel,
   deviceName,
   ticketNumber,
@@ -71,6 +63,10 @@ export function RepairDetails({
   editHref,
 }: {
   deviceType: DeviceType;
+  brand: string | null;
+  model: string | null;
+  /** The shop's photo of this model, if it has one. */
+  photo: string | null;
   deviceLabel: string;
   deviceName: string;
   ticketNumber: string;
@@ -90,7 +86,6 @@ export function RepairDetails({
   adminNotes: string | null;
   editHref: string;
 }) {
-  const DeviceIcon = DEVICE_ICON[deviceType] ?? Smartphone;
   const partsTotal = parts.reduce((s, p) => s + (p.cost ?? 0), 0);
 
   return (
@@ -107,8 +102,8 @@ export function RepairDetails({
 
       {/* The device */}
       <div className="mt-4 flex items-center gap-3.5 rounded-2xl bg-secondary/60 p-3">
-        <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-ink text-ink-foreground">
-          <DeviceIcon className="size-6" />
+        <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-card">
+          <DeviceArt device={{ deviceType, brand, model }} photo={photo} className="h-12" screen="fill-primary/45" />
         </span>
         <div className="min-w-0">
           <p className="truncate text-[15px] font-extrabold">{deviceName}</p>
