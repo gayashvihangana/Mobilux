@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { moveTicket, undoTicketMove, type StepBillItem } from "@/lib/actions/tickets";
+import { moveTicket, recordBillPayment, undoTicketMove, type StepBillItem } from "@/lib/actions/tickets";
 import { defaultStepNote, NEXT_STEP_ACTION, nextStatus, statusLabel } from "@/lib/status";
 import { cn } from "@/lib/utils";
 import { StepWhen } from "@/components/admin/step-when";
@@ -26,6 +26,8 @@ import {
   DiagnosedDialog,
   MarkReadyDialog,
   PartArrivedDialog,
+  PickedUpDialog,
+  type PickupPayment,
 } from "@/components/admin/step-dialogs";
 
 type Tone = "primary" | "secondary" | "ink" | "onPrimary";
@@ -98,9 +100,35 @@ export function NextStepButton({
       finalCost?: number;
       billItems?: StepBillItem[];
       diagnosis?: string;
+      duration?: string;
+      forgottenParts?: string;
+      addNote?: string;
+      solution?: string;
     } = {},
+    payment?: PickupPayment,
   ) =>
     startTransition(async () => {
+      // Paid at handover: record it on the bill first, so a refused payment
+      // stops the step instead of leaving it half done.
+      if (payment) {
+        const clock = new Intl.DateTimeFormat("en-GB", {
+          timeZone: "Asia/Colombo",
+          hour: "2-digit",
+          minute: "2-digit",
+          hourCycle: "h23",
+        }).format(new Date());
+        const paid = await recordBillPayment({
+          ticketId,
+          amount: payment.amount,
+          method: payment.method,
+          change: payment.change,
+          ...(at ? { date: `${at}T${clock}` } : {}),
+        });
+        if (paid?.error) {
+          toast.error(paid.error);
+          return;
+        }
+      }
       // Left as the ready-made message: send nothing, so the customer gets
       // the same message as always (for "ready", that includes where and
       // when to collect, and the amount).
@@ -186,6 +214,17 @@ export function NextStepButton({
           defaultComment={defaultStepNote(next)}
           onSave={(r) => move(next, undefined, r.comment, { parts: r.parts })}
         />
+      ) : status === "COMPLETED" || status === "READY_FOR_PICKUP" ? (
+        <PickedUpDialog
+          open={stepOpen}
+          onOpenChange={setStepOpen}
+          when={<StepWhen ticketId={ticketId} open={stepOpen} value={at} onChange={setAt} />}
+          ticketId={ticketId}
+          deviceName={deviceName}
+          pending={pending}
+          defaultComment={defaultStepNote(next)}
+          onSave={(r) => move(next, undefined, r.comment, r.note ? { addNote: r.note } : {}, r.payment)}
+        />
       ) : status === "IN_PROGRESS" ? (
         <MarkReadyDialog
           open={stepOpen}
@@ -198,6 +237,9 @@ export function NextStepButton({
           onSave={(r) =>
             move(next, undefined, r.comment, {
               ...(r.finalCost !== undefined ? { finalCost: r.finalCost, billItems: r.billItems } : {}),
+              ...(r.duration !== undefined ? { duration: r.duration } : {}),
+              ...(r.forgottenParts !== undefined ? { forgottenParts: r.forgottenParts } : {}),
+              ...(r.solution !== undefined ? { solution: r.solution } : {}),
             })
           }
         />

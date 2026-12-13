@@ -102,6 +102,7 @@ export default async function AdminSettingsPage({
               warrantyAddons={[info.warrantyAddon1, info.warrantyAddon2, info.warrantyAddon3]}
               ticketPrefix={info.ticketPrefix}
               commonProblems={info.commonProblems}
+              commonFixes={info.commonFixes}
             />
           </SettingsForm>
         ) : null}

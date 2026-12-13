@@ -1538,6 +1538,14 @@ export type StepContext = {
   quoted: number | null;
   finalCost: number | null;
   markupPercent: number;
+  /** Time taken, if already saved (e.g. "2 hours"). */
+  duration: string | null;
+  /** Parts left out when putting the device back together, e.g. "3 screws". */
+  forgottenParts: string | null;
+  /** What was done, if already written. */
+  solution: string | null;
+  /** One-tap answers to "What did you do?", from Settings. */
+  commonFixes: string[];
   /** Warranty choices for a part and the hidden % each adds to its price. */
   warrantyAddons: { label: string; percent: number }[];
   hasBill: boolean;
@@ -1548,7 +1556,7 @@ export async function stepContext(ticketId: string): Promise<StepContext | null>
   const [ticket, shop] = await Promise.all([
     prisma.repairTicket.findUnique({
       where: { id: ticketId },
-      select: { parts: true, estimatedCost: true, finalCost: true, billItems: true },
+      select: { parts: true, estimatedCost: true, finalCost: true, billItems: true, duration: true, forgottenParts: true, solution: true },
     }),
     getShopInfo(),
   ]);
@@ -1558,12 +1566,40 @@ export async function stepContext(ticketId: string): Promise<StepContext | null>
     quoted: ticket.estimatedCost ? Number(ticket.estimatedCost) : null,
     finalCost: ticket.finalCost ? Number(ticket.finalCost) : null,
     markupPercent: shop.markupPercent,
+    duration: ticket.duration,
+    forgottenParts: ticket.forgottenParts,
+    solution: ticket.solution,
+    commonFixes: shop.commonFixes,
     warrantyAddons: [
       { label: "1 month", percent: shop.warrantyAddon1 },
       { label: "2 months", percent: shop.warrantyAddon2 },
       { label: "3 months", percent: shop.warrantyAddon3 },
     ],
     hasBill: Array.isArray(ticket.billItems) && ticket.billItems.length > 0,
+  };
+}
+
+/**
+ * For the Picked up window: what the bill comes to, what has been paid and
+ * what is still owed, so the shop can record the payment at handover.
+ */
+export async function pickupBalance(
+  ticketId: string,
+): Promise<{ total: number; paid: number; balance: number; canRecord: boolean; notes: string | null } | null> {
+  const user = await actionPermission("repair:write");
+  if (!user) return null;
+  const [result, ticket] = await Promise.all([
+    fetchBillTicket(ticketId),
+    prisma.repairTicket.findUnique({ where: { id: ticketId }, select: { adminNotes: true } }),
+  ]);
+  if (!result) return null;
+  const bill = computeBill(result.bill);
+  return {
+    total: bill.total,
+    paid: bill.paidTotal,
+    balance: bill.balance,
+    canRecord: can(user, "bill:write"),
+    notes: ticket?.adminNotes ?? null,
   };
 }
 
@@ -1583,6 +1619,14 @@ export async function moveTicket(input: {
   diagnosis?: string;
   /** The day the step happened (YYYY-MM-DD) when entered late; empty means now. */
   at?: string;
+  /** Mark ready: how long the repair took, e.g. "2 hours". */
+  duration?: string;
+  /** Mark ready: parts left out, e.g. "3 screws"; empty clears it. */
+  forgottenParts?: string;
+  /** Picked up: added to the repair's private notes & lessons. */
+  addNote?: string;
+  /** Mark ready: what was done; empty clears it. */
+  solution?: string;
 }): Promise<MoveResult> {
   if (!(await actionPermission("repair:write"))) {
     return { ok: false, error: "Not authorized." };
@@ -1630,6 +1674,44 @@ export async function moveTicket(input: {
           existingPartsCost: null,
         },
       ),
+    });
+  }
+
+  if (input.solution !== undefined) {
+    const solution = input.solution.trim().slice(0, 2000);
+    await prisma.repairTicket.update({
+      where: { id: input.ticketId },
+      data: { solution: solution || null },
+    });
+  }
+
+  if (input.forgottenParts !== undefined) {
+    const forgottenParts = input.forgottenParts.trim().slice(0, 200);
+    await prisma.repairTicket.update({
+      where: { id: input.ticketId },
+      data: { forgottenParts: forgottenParts || null },
+    });
+  }
+
+  const addNote = input.addNote?.trim().slice(0, 2000);
+  if (addNote) {
+    const current = await prisma.repairTicket.findUnique({
+      where: { id: input.ticketId },
+      select: { adminNotes: true },
+    });
+    const before = current?.adminNotes?.trim();
+    await prisma.repairTicket.update({
+      where: { id: input.ticketId },
+      // The edit form allows 4,000 characters, so stay within that.
+      data: { adminNotes: (before ? `${before}\n\n${addNote}` : addNote).slice(0, 4000) },
+    });
+  }
+
+  if (input.duration !== undefined) {
+    const duration = input.duration.trim().slice(0, 60);
+    await prisma.repairTicket.update({
+      where: { id: input.ticketId },
+      data: { duration: duration || null },
     });
   }
 

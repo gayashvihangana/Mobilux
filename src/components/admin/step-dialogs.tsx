@@ -14,7 +14,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { stepContext, type StepBillItem, type StepContext } from "@/lib/actions/tickets";
+import { pickupBalance, stepContext, type StepBillItem, type StepContext } from "@/lib/actions/tickets";
+import { PAYMENT_METHODS } from "@/lib/bill";
 import type { PartEntry } from "@/lib/parts";
 import { cn, formatLKR } from "@/lib/utils";
 import { SUPPLIER_LIST_ID, SupplierList } from "@/components/forms/supplier-list";
@@ -92,6 +93,39 @@ function Optional() {
 function money(v: string) {
   const n = Number(v);
   return v.trim() !== "" && Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+/** A price box that reads as the one to fill in: LKR in front, tinted. */
+function PriceInput({
+  id,
+  label,
+  value,
+  onChange,
+  placeholder,
+}: {
+  id?: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+}) {
+  return (
+    <div className="relative">
+      <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-xs font-bold text-primary">LKR</span>
+      <Input
+        id={id}
+        aria-label={label}
+        type="number"
+        inputMode="numeric"
+        min={0}
+        value={value}
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+        onFocus={(e) => e.currentTarget.select()}
+        className={cn(NUMBER, "border-primary/50 bg-primary/5 pl-11 font-bold dark:bg-primary/10")}
+      />
+    </div>
+  );
 }
 
 const NUMBER =
@@ -497,10 +531,44 @@ export type ReadyResult = {
   comment: string;
   finalCost?: number;
   billItems: StepBillItem[];
+  /** How long the repair took; undefined leaves it as it was. */
+  duration?: string;
+  /** Parts left out; undefined leaves it as it was. */
+  forgottenParts?: string;
+  /** What was done; undefined leaves it as it was. */
+  solution?: string;
 };
+
+const DURATIONS = ["30 minutes", "1 hour", "2 hours", "3 hours", "1 day", "2 days"];
 
 // Displays usually carry a touch-only warranty.
 const isDisplay = (part: string) => /display|screen|lcd|oled|touch/i.test(part);
+
+/**
+ * Where Mark ready starts: each part at cost + the usual markup, then moved
+ * so the total is the last price agreed (the final price if one is saved,
+ * else the quote). One part takes the whole price; with several, the rest
+ * goes on Labour, or the parts are scaled down when they come to more.
+ */
+function startingPrices(
+  parts: { part: string; cost: number }[],
+  markup: number,
+  agreed: number | null,
+): { prices: number[]; labour: number | null } {
+  const fromMarkup = parts.map((p) => round(p.cost * (1 + markup / 100)));
+  if (agreed == null || agreed <= 0) return { prices: fromMarkup, labour: null };
+  if (parts.length === 0) return { prices: [], labour: round(agreed) };
+  if (parts.length === 1) return { prices: [round(agreed)], labour: null };
+  const sum = fromMarkup.reduce((a, b) => a + b, 0);
+  if (sum <= agreed) return { prices: fromMarkup, labour: agreed - sum > 0 ? round(agreed - sum) : null };
+  const scaled = fromMarkup.map((v) => Math.floor((v * agreed) / sum));
+  scaled[scaled.length - 1] += round(agreed) - scaled.reduce((a, b) => a + b, 0);
+  return { prices: scaled, labour: null };
+}
+
+/** The markup a price works out to over its cost. */
+const markupOf = (cost: number, price: number, fallback: number) =>
+  cost > 0 ? String(round((price / cost - 1) * 100)) : String(fallback);
 
 export function MarkReadyDialog({
   open,
@@ -530,27 +598,45 @@ export function MarkReadyDialog({
   const priceOf = (cost: number, percent: string, warranty: string) =>
     String(round(cost * (1 + (Number(percent) || 0) / 100) * (1 + addonFor(warranty) / 100)));
   const [comment, setComment] = useState(defaultComment);
+  const [duration, setDuration] = useState("");
+  const [forgotten, setForgotten] = useState("");
+  const [solution, setSolution] = useState("");
 
   useEffect(() => {
     if (open) setComment(defaultComment);
   }, [open, defaultComment]);
   useEffect(() => {
     if (!ctx) return;
+    setDuration(ctx.duration ?? "");
+    setForgotten(ctx.forgottenParts ?? "");
+    setSolution(ctx.solution ?? "");
+  }, [ctx]);
+  // The last price agreed with the customer: the final price if one was
+  // saved before, else the quote.
+  const agreed = ctx ? (ctx.finalCost ?? ctx.quoted) : null;
+
+  /** Prices back to the agreed price, keeping each part's warranty choice. */
+  const resetToAgreed = (keep?: PriceRow[]) => {
+    if (!ctx) return;
     const pct = ctx.markupPercent;
-    const costed = ctx.parts.filter((p) => p.part);
+    const costed = ctx.parts.filter((p) => p.part).map((p) => ({ part: p.part, cost: p.cost ?? 0 }));
+    const start = startingPrices(costed, pct, ctx.finalCost ?? ctx.quoted);
     setRows(
-      costed.map((p) => ({
+      costed.map((p, i) => ({
         part: p.part,
-        cost: p.cost ?? 0,
-        percent: String(pct),
-        price: String(round((p.cost ?? 0) * (1 + pct / 100))),
+        cost: p.cost,
+        percent: markupOf(p.cost, start.prices[i], pct),
+        price: String(start.prices[i]),
         touched: false,
-        warranty: "",
-        touchOnly: isDisplay(p.part),
+        warranty: keep?.[i]?.warranty ?? "",
+        touchOnly: keep?.[i]?.touchOnly ?? isDisplay(p.part),
       })),
     );
-    // No parts: the work is the price, so start labour at the quote.
-    setLabour(costed.length === 0 && ctx.quoted != null ? String(round(ctx.quoted)) : "");
+    setLabour(start.labour != null ? String(start.labour) : "");
+  };
+  useEffect(() => {
+    resetToAgreed();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ctx]);
 
   const setPercent = (i: number, percent: string) =>
@@ -594,7 +680,14 @@ export function MarkReadyDialog({
           })),
           ...(labourValue > 0 ? [{ label: rows.length > 0 ? "Labour" : "Repair", qty: 1, unitPrice: labourValue }] : []),
         ];
-        onSave({ comment, finalCost: total > 0 ? total : undefined, billItems: total > 0 ? billItems : [] });
+        onSave({
+          comment,
+          finalCost: total > 0 ? total : undefined,
+          billItems: total > 0 ? billItems : [],
+          duration: duration.trim() !== (ctx?.duration ?? "") ? duration.trim() : undefined,
+          forgottenParts: forgotten.trim() !== (ctx?.forgottenParts ?? "") ? forgotten.trim() : undefined,
+          solution: solution.trim() !== (ctx?.solution ?? "") ? solution.trim() : undefined,
+        });
       }}
       footer={
         <>
@@ -614,6 +707,11 @@ export function MarkReadyDialog({
         </p>
       ) : (
         <div className="space-y-4">
+          <WhatWasDone
+            value={solution}
+            onChange={setSolution}
+            choices={fixChoices(rows.map((r) => r.part), ctx.commonFixes)}
+          />
           <dl className="grid grid-cols-2 gap-3 rounded-2xl bg-secondary/60 p-3 text-sm">
             <div>
               <dt className="text-muted-foreground">Quoted to customer</dt>
@@ -628,7 +726,7 @@ export function MarkReadyDialog({
           {rows.length > 0 ? (
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-sm font-medium">Parts: cost + markup</p>
+                <p className="text-sm font-bold">Price for each part</p>
                 <div className="flex gap-1.5">
                   {[30, 50, 100].map((p) => (
                     <button key={p} type="button" onClick={() => setAll(p)} className="h-8 rounded-full bg-secondary px-3 text-xs font-bold hover:bg-accent">
@@ -637,9 +735,14 @@ export function MarkReadyDialog({
                   ))}
                 </div>
               </div>
+              <div className="grid grid-cols-[1fr_5.5rem_9rem] gap-2 px-2 text-xs font-bold text-muted-foreground" aria-hidden>
+                <span>Part and your cost</span>
+                <span className="text-right">Markup</span>
+                <span className="text-right text-primary">Customer pays</span>
+              </div>
               {rows.map((r, i) => (
                 <div key={i} className="space-y-2 rounded-xl border border-border p-2">
-                  <div className="grid grid-cols-[1fr_5.5rem_7.5rem] items-center gap-2">
+                  <div className="grid grid-cols-[1fr_5.5rem_9rem] items-center gap-2">
                     <div className="min-w-0">
                       <p className="truncate font-bold">{r.part}</p>
                       <p className="text-xs text-muted-foreground tabular-nums">Cost {formatLKR(r.cost)}</p>
@@ -656,14 +759,10 @@ export function MarkReadyDialog({
                       />
                       <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-muted-foreground">%</span>
                     </div>
-                    <Input
-                      aria-label={`Price of ${r.part}`}
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
+                    <PriceInput
+                      label={`Customer pays for ${r.part}`}
                       value={r.price}
-                      onChange={(e) => setRows((l) => l.map((x, j) => (j === i ? { ...x, price: e.target.value, touched: true } : x)))}
-                      className={cn(NUMBER, "font-bold")}
+                      onChange={(v) => setRows((l) => l.map((x, j) => (j === i ? { ...x, price: v, touched: true } : x)))}
                     />
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -709,24 +808,32 @@ export function MarkReadyDialog({
             </div>
           ) : null}
 
-          <div className="grid grid-cols-[1fr_7.5rem] items-center gap-2">
-            <Label htmlFor="mr-labour">{rows.length > 0 ? "Labour" : "Repair price"}</Label>
-            <Input
-              id="mr-labour"
-              type="number"
-              inputMode="numeric"
-              min={0}
-              value={labour}
-              onChange={(e) => setLabour(e.target.value)}
-              placeholder="0"
-              className={cn(NUMBER, "font-bold")}
-            />
+          <div className="grid grid-cols-[1fr_9rem] items-center gap-2 px-2">
+            <Label htmlFor="mr-labour" className="font-bold">
+              {rows.length > 0 ? "Labour" : "Repair price"}
+              {rows.length > 0 ? <span className="font-normal text-muted-foreground"> · customer pays</span> : null}
+            </Label>
+            <PriceInput id="mr-labour" label={rows.length > 0 ? "Labour" : "Repair price"} value={labour} onChange={setLabour} placeholder="0" />
           </div>
 
           <div className="flex items-center justify-between rounded-2xl bg-ink px-4 py-3 text-ink-foreground">
             <span className="font-bold">Final price</span>
             <span className="font-display text-2xl font-extrabold tabular-nums">{formatLKR(total)}</span>
           </div>
+          {agreed != null && agreed > 0 ? (
+            round(total) === round(agreed) ? (
+              <p className="text-xs text-muted-foreground">
+                Same as the {ctx.finalCost != null ? "price saved before" : "quoted price"}. Change any price above to charge differently.
+              </p>
+            ) : (
+              <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                {ctx.finalCost != null ? "Price saved before" : "Quoted"}: {formatLKR(agreed)}.
+                <button type="button" onClick={() => resetToAgreed(rows)} className="font-bold text-primary hover:underline">
+                  Use {formatLKR(agreed)}
+                </button>
+              </p>
+            )
+          ) : null}
           {total > 0 && partsCost > 0 ? (
             <p className="text-xs text-muted-foreground">
               Profit {formatLKR(total - partsCost)} · only you see this.
@@ -738,11 +845,352 @@ export function MarkReadyDialog({
         </div>
       )}
 
+      <fieldset className="space-y-2">
+        <legend className="mb-2 text-sm font-bold">
+          How long did the repair take? <Optional />
+        </legend>
+        <div className="flex flex-wrap gap-1.5">
+          {DURATIONS.map((d) => (
+            <button
+              key={d}
+              type="button"
+              aria-pressed={duration === d}
+              onClick={() => setDuration(duration === d ? "" : d)}
+              className={cn(
+                "h-9 rounded-full px-3 text-xs font-bold",
+                duration === d ? "bg-ink text-ink-foreground" : "bg-secondary hover:bg-accent",
+              )}
+            >
+              {d}
+            </button>
+          ))}
+        </div>
+        <Input
+          aria-label="Time taken"
+          value={duration}
+          maxLength={60}
+          onChange={(e) => setDuration(e.target.value)}
+          placeholder="Or type it, e.g. 45 minutes"
+          className="sm:max-w-xs"
+        />
+      </fieldset>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="mr-forgotten">
+          Forgotten parts <Optional />
+        </Label>
+        <Input
+          id="mr-forgotten"
+          value={forgotten}
+          maxLength={200}
+          onChange={(e) => setForgotten(e.target.value)}
+          placeholder="Anything left out when closing it up, e.g. 3 screws"
+        />
+        <p className="text-xs text-muted-foreground">Only you see this.</p>
+      </div>
+
       <div className="space-y-1.5">
         <Label htmlFor="mr-comment">
           Comment <Optional />
         </Label>
         <Textarea id="mr-comment" rows={2} maxLength={500} value={comment} onChange={(e) => setComment(e.target.value)} className="resize-none" />
+      </div>
+      {when}
+    </Shell>
+  );
+}
+
+/** "Display replaced" for each part used, then the shop's common fixes. */
+function fixChoices(parts: string[], common: string[]): string[] {
+  const out: string[] = [];
+  const add = (v: string) => {
+    if (v && !out.some((o) => o.toLowerCase() === v.toLowerCase())) out.push(v);
+  };
+  parts.forEach((p) => add(`${p.trim()} replaced`));
+  common.forEach(add);
+  return out.slice(0, 12);
+}
+
+/** "What did you do?": tap ready-made answers to add them, or type. */
+function WhatWasDone({
+  value,
+  onChange,
+  choices,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  choices: string[];
+}) {
+  const parts = value
+    .split(/,\s*/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const has = (c: string) => parts.some((p) => p.toLowerCase() === c.toLowerCase());
+  return (
+    <div className="space-y-2">
+      <Label htmlFor="mr-solution" className="font-bold">
+        What did you do?
+      </Label>
+      <div className="flex flex-wrap gap-1.5">
+        {choices.map((c) => (
+          <button
+            key={c}
+            type="button"
+            aria-pressed={has(c)}
+            onClick={() =>
+              onChange(
+                has(c)
+                  ? parts.filter((p) => p.toLowerCase() !== c.toLowerCase()).join(", ")
+                  : [...parts, c].join(", "),
+              )
+            }
+            className={cn(
+              "h-9 rounded-full px-3 text-xs font-bold",
+              has(c) ? "bg-ink text-ink-foreground" : "bg-secondary hover:bg-accent",
+            )}
+          >
+            {c}
+          </button>
+        ))}
+      </div>
+      <Textarea
+        id="mr-solution"
+        rows={2}
+        maxLength={2000}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="Tap above or type what you did"
+        className="resize-none"
+      />
+      <p className="text-xs text-muted-foreground">Shown in the repair details and to the customer on their repair page.</p>
+    </div>
+  );
+}
+
+// ── Picked up ────────────────────────────────────────────────────────
+
+export type PickupPayment = { amount: number; method: (typeof PAYMENT_METHODS)[number]; change: number };
+
+export type PickedUpResult = {
+  comment: string;
+  /** Added to the repair's private notes & lessons. */
+  note?: string;
+  /** What they paid at handover; undefined when nothing was taken now. */
+  payment?: PickupPayment;
+};
+
+type PaidChoice = "exact" | "other" | "none";
+
+export function PickedUpDialog({
+  open,
+  onOpenChange,
+  ticketId,
+  deviceName,
+  pending,
+  defaultComment,
+  onSave,
+  when,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  ticketId: string;
+  deviceName: string;
+  pending: boolean;
+  defaultComment: string;
+  onSave: (result: PickedUpResult) => void;
+  /** The "When did this happen?" line, for a repair caught up late. */
+  when?: React.ReactNode;
+}) {
+  const [owed, setOwed] = useState<{
+    total: number;
+    paid: number;
+    balance: number;
+    canRecord: boolean;
+    notes: string | null;
+  } | null>(null);
+  const [note, setNote] = useState("");
+  const [loaded, setLoaded] = useState(false);
+  const [choice, setChoice] = useState<PaidChoice>("exact");
+  const [amount, setAmount] = useState("");
+  const [method, setMethod] = useState<(typeof PAYMENT_METHODS)[number]>("Cash");
+  const [comment, setComment] = useState(defaultComment);
+
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    setLoaded(false);
+    setOwed(null);
+    setChoice("exact");
+    setAmount("");
+    setMethod("Cash");
+    setComment(defaultComment);
+    setNote("");
+    pickupBalance(ticketId).then((b) => {
+      if (!live) return;
+      setOwed(b);
+      setLoaded(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, [open, ticketId, defaultComment]);
+
+  const balance = owed?.balance ?? 0;
+  const asking = !!owed?.canRecord && balance > 0;
+  const other = money(amount);
+  const value = choice === "exact" ? balance : choice === "other" ? (other ?? 0) : 0;
+  const over = Math.max(0, Math.round((value - balance) * 100) / 100);
+  const bad = asking && choice === "other" && !(other != null && other > 0);
+
+  return (
+    <Shell
+      open={open}
+      onOpenChange={onOpenChange}
+      title={`Picked up: ${deviceName}`}
+      description="The customer has collected the device."
+      onSubmit={() => {
+        if (bad || !loaded) return;
+        onSave({
+          comment,
+          note: note.trim() || undefined,
+          payment: asking && value > 0 ? { amount: value, method, change: over } : undefined,
+        });
+      }}
+      footer={
+        <>
+          <Button type="button" variant="secondary" size="lg" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button type="submit" size="lg" disabled={pending || bad || !loaded}>
+            {pending ? <Loader2 className="animate-spin" /> : null}
+            {asking && value > 0 ? `Picked up · paid ${formatLKR(value)}` : "Picked up"}
+          </Button>
+        </>
+      }
+    >
+      {!loaded ? (
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" /> Loading the bill…
+        </p>
+      ) : !owed || owed.total <= 0 ? (
+        <p className="rounded-2xl bg-secondary/60 p-3 text-sm text-muted-foreground">
+          No price on this repair yet, so there&apos;s no payment to take here.
+        </p>
+      ) : balance <= 0 ? (
+        <p className="rounded-2xl bg-success/12 p-3 text-sm font-bold text-success">
+          Already paid in full ({formatLKR(owed.total)}).
+        </p>
+      ) : !owed.canRecord ? (
+        <p className="rounded-2xl bg-warning-soft p-3 text-sm">
+          {formatLKR(balance)} still to pay. A manager records the payment on the bill.
+        </p>
+      ) : (
+        <fieldset className="space-y-3">
+          <legend className="mb-2 text-sm font-bold">How much did the customer pay?</legend>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {(
+              [
+                ["exact", `Exact price · ${formatLKR(balance)}`],
+                ["other", "Another amount"],
+                ["none", "Nothing now"],
+              ] as const
+            ).map(([v, text]) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={choice === v}
+                onClick={() => {
+                  setChoice(v);
+                  if (v === "other") setTimeout(() => document.getElementById("pu-amount")?.focus(), 0);
+                }}
+                className={cn(
+                  "min-h-11 rounded-xl px-3 text-sm font-bold",
+                  choice === v ? "bg-primary/10 text-primary ring-2 ring-primary" : "bg-secondary",
+                )}
+              >
+                {text}
+              </button>
+            ))}
+          </div>
+          {owed.paid > 0 ? (
+            <p className="text-xs text-muted-foreground">
+              Bill {formatLKR(owed.total)}, {formatLKR(owed.paid)} paid before.
+            </p>
+          ) : null}
+          {choice === "other" ? (
+            <div className="space-y-1.5 sm:max-w-xs">
+              <Label htmlFor="pu-amount">Amount paid (LKR)</Label>
+              <Input
+                id="pu-amount"
+                type="number"
+                inputMode="decimal"
+                min={0}
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                className={cn(NUMBER, "font-bold")}
+              />
+              {other != null && other > 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  {over > 0
+                    ? `Give ${formatLKR(over)} change.`
+                    : other < balance
+                      ? `${formatLKR(balance - other)} will still be owed.`
+                      : "Pays the bill in full."}
+                </p>
+              ) : null}
+            </div>
+          ) : choice === "none" ? (
+            <p className="text-xs text-muted-foreground">{formatLKR(balance)} will still be owed on the bill.</p>
+          ) : null}
+          {choice !== "none" ? (
+            <div className="flex flex-wrap gap-2">
+              {PAYMENT_METHODS.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={method === m}
+                  onClick={() => setMethod(m)}
+                  className={cn(
+                    "h-9 rounded-full px-3 text-xs font-bold",
+                    method === m ? "bg-ink text-ink-foreground" : "bg-secondary hover:bg-accent",
+                  )}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </fieldset>
+      )}
+
+      <div className="space-y-1.5">
+        <Label htmlFor="pu-comment">
+          Comment <Optional />
+        </Label>
+        <Textarea id="pu-comment" rows={2} maxLength={500} value={comment} onChange={(e) => setComment(e.target.value)} className="resize-none" />
+      </div>
+
+      <div className="space-y-1.5 rounded-2xl bg-secondary/60 p-3">
+        <Label htmlFor="pu-note" className="font-bold">
+          Notes & lessons <Optional />
+        </Label>
+        <p className="text-xs text-muted-foreground">
+          What went well or wrong, what you&apos;d do differently. Only you see this, on the Notes & Lessons page.
+        </p>
+        {owed?.notes ? (
+          <p className="line-clamp-3 rounded-xl bg-card px-3 py-2 text-xs whitespace-pre-wrap text-muted-foreground">
+            Already saved: {owed.notes}
+          </p>
+        ) : null}
+        <Textarea
+          id="pu-note"
+          rows={3}
+          maxLength={2000}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder={owed?.notes ? "Add to the notes" : "e.g. Check the flex cable before closing next time"}
+          className="resize-none bg-card"
+        />
       </div>
       {when}
     </Shell>

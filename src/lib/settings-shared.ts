@@ -28,6 +28,16 @@ export const DEFAULT_COMMON_PROBLEMS = [
   "Battery drain",
 ];
 
+/** One-tap answers to "What did you do?" at Mark ready. */
+export const DEFAULT_COMMON_FIXES = [
+  "Display replaced",
+  "Battery replaced",
+  "Charging port replaced",
+  "Cleaned after water damage",
+  "Software reinstalled",
+  "Board repaired",
+];
+
 // Placeholders: {name} {device} {ticket} {amount} {shop} {link}
 export const DEFAULT_MSG_READY =
   "Hi {name}, your {device} ({ticket}) is repaired and ready to collect. Amount to pay: {amount}. Thank you, {shop}";

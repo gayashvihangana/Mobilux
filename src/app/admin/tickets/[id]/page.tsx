@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Mail, MessageCircle, Phone, Send, X } from "lucide-react";
+import { ArrowLeft, Mail, MessageCircle, Pencil, Phone, Send, X } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { StatusBadge } from "@/components/status-badge";
 import { TrackingLink } from "@/components/tracking-link";
@@ -258,6 +258,15 @@ export default async function AdminTicketDetailPage({
               className="bg-black/15 text-primary-foreground hover:bg-black/25"
             >
               <Link href={`/admin/tickets/${ticket.id}/bill`}>Bill</Link>
+            </Button>
+            <Button
+              asChild
+              size="lg"
+              className="bg-black/15 text-primary-foreground hover:bg-black/25"
+            >
+              <Link href={editHref}>
+                <Pencil /> Edit
+              </Link>
             </Button>
             <RepairMenu
               ticketId={ticket.id}
