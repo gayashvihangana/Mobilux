@@ -226,6 +226,7 @@ const FIELD_SCHEMAS = {
     .toUpperCase()
     .regex(/^[A-Z]{2,6}$/, "2 to 6 letters, e.g. REP"),
   commonProblems: optionalText(2000),
+  commonFixes: optionalText(2000),
   billMessage: optionalText(300),
   msgReady: optionalText(1000),
   msgLink: optionalText(1000),
@@ -265,13 +266,13 @@ export async function saveSettings(
       const week = parseWeekHours(value);
       write(SHOP_INFO_KEYS.weekHours, JSON.stringify(week));
       write(SHOP_INFO_KEYS.hours, weekHoursSummary(week));
-    } else if (field === "commonProblems") {
+    } else if (field === "commonProblems" || field === "commonFixes") {
       const list = value
         .split("\n")
         .map((p) => p.trim())
         .filter(Boolean)
         .slice(0, 12);
-      write(SHOP_INFO_KEYS.commonProblems, list.join("\n"));
+      write(SHOP_INFO_KEYS[field], list.join("\n"));
     } else {
       write(SHOP_INFO_KEYS[field], value);
     }

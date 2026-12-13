@@ -3,6 +3,7 @@ import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { BANK_DETAILS, SHOP, WARRANTY_DAYS } from "@/lib/config";
 import {
+  DEFAULT_COMMON_FIXES,
   DEFAULT_COMMON_PROBLEMS,
   DEFAULT_MSG_LINK,
   DEFAULT_MSG_READY,
@@ -63,6 +64,7 @@ export const SHOP_INFO_KEYS = {
   warrantyAddon3: "repair_warranty_addon_3m",
   ticketPrefix: "repair_ticket_prefix",
   commonProblems: "repair_common_problems",
+  commonFixes: "repair_common_fixes",
   billMessage: "bill_message",
   msgReady: "msg_ready_for_pickup",
   msgLink: "msg_tracking_link",
@@ -101,6 +103,8 @@ export type ShopInfo = {
   ticketPrefix: string;
   /** One-tap problems on the new-repair form. */
   commonProblems: string[];
+  /** One-tap answers to "What did you do?" at Mark ready. */
+  commonFixes: string[];
   /** The thank-you line printed on bills. */
   billMessage: string;
   /** WhatsApp text for "ready for pickup" reminders. */
@@ -168,6 +172,13 @@ const readShopInfo = unstable_cache(
           .map((p) => p.trim())
           .filter(Boolean);
         return list.length > 0 ? list : DEFAULT_COMMON_PROBLEMS;
+      })(),
+      commonFixes: (() => {
+        const list = (map.get(SHOP_INFO_KEYS.commonFixes) ?? "")
+          .split("\n")
+          .map((p) => p.trim())
+          .filter(Boolean);
+        return list.length > 0 ? list : DEFAULT_COMMON_FIXES;
       })(),
       billMessage: map.get(SHOP_INFO_KEYS.billMessage) || "",
       msgReady: map.get(SHOP_INFO_KEYS.msgReady) || DEFAULT_MSG_READY,

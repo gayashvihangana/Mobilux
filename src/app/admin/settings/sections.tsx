@@ -258,12 +258,14 @@ export function RepairsFields({
   warrantyAddons,
   ticketPrefix,
   commonProblems,
+  commonFixes,
 }: {
   warrantyDays: number;
   markupPercent: number;
   warrantyAddons: [number, number, number];
   ticketPrefix: string;
   commonProblems: string[];
+  commonFixes: string[];
 }) {
   return (
     <Panel title="Repairs" note="How new repairs are numbered and booked in.">
@@ -327,6 +329,19 @@ export function RepairsFields({
             name="commonProblems"
             rows={5}
             defaultValue={commonProblems.join("\n")}
+          />
+        </Field>
+        <Field
+          name="commonFixes"
+          label="Common fixes"
+          className="sm:col-span-2"
+          hint="One per line. They appear as one-tap answers to “What did you do?” at Mark ready."
+        >
+          <Textarea
+            id="set-commonFixes"
+            name="commonFixes"
+            rows={5}
+            defaultValue={commonFixes.join("\n")}
           />
         </Field>
       </div>
