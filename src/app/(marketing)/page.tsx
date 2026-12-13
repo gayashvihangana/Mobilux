@@ -4,6 +4,7 @@ import {
   getShopInfo,
   isOpenNow,
   shopWhatsappLink,
+  testimonialsVisible,
   type ShopInfo,
 } from "@/lib/settings";
 import { SITE_URL } from "@/lib/config";
@@ -18,6 +19,7 @@ import { popularModels } from "@/lib/popular-models";
 import { FixFlow } from "@/components/fix-flow/fix-flow";
 import { FacebookButton, PhotoGallery } from "@/components/shop-photos";
 import { prisma } from "@/lib/prisma";
+import { HomeHero, type HeroProof } from "@/components/home-hero";
 
 /** "Pannipitiya" from "12 Temple Road, Pannipitiya" — the last part names the town. */
 function townOf(address: string) {
@@ -54,11 +56,12 @@ function buildJsonLd(shop: ShopInfo, town: string) {
 }
 
 export default async function HomePage() {
-  const [shop, photoMap, popular, shopPhotos] = await Promise.all([
+  const [shop, photoMap, popular, shopPhotos, proof] = await Promise.all([
     getShopInfo(),
     devicePhotoMap(),
     popularModels(),
     readShopPhotos(),
+    readHeroProof(),
   ]);
   const workPhotos = shopPhotos.filter((p) => p.kind === "WORK").map(({ kind: _, ...p }) => p);
   const reviewPhotos = shopPhotos.filter((p) => p.kind === "REVIEW").map(({ kind: _, ...p }) => p);
@@ -80,15 +83,27 @@ export default async function HomePage() {
       />
 
       <div className="mx-auto max-w-6xl space-y-4 px-4 pt-20 pb-16 sm:space-y-5 sm:pt-28">
+        {/* ── Hero: the promise, one button, proof ─────────────── */}
+        <HomeHero
+          town={town}
+          open={open}
+          hours={shop.hours}
+          phone={shop.phone}
+          chat={chat}
+          warrantyDays={shop.warrantyDays}
+          proof={proof}
+          image={SITE_IMAGES.hero}
+        />
+
         {/* ── Fix my phone: one question at a time ─────────────── */}
-        <section aria-label="Get your phone fixed" className="space-y-3">
-          <div className="flex items-center justify-between gap-3 px-1">
-            <p className="truncate text-sm font-bold text-primary">
-              {town ? `Phone repair in ${town}` : shop.name}
-              {shop.warrantyDays > 0 ? (
-                <span className="font-semibold text-muted-foreground"> · {shop.warrantyDays}-day warranty</span>
-              ) : null}
-            </p>
+        <section id="get-a-price" aria-labelledby="get-a-price-title" className="scroll-mt-24 space-y-3 pt-6 sm:pt-10">
+          <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1 px-1">
+            <div>
+              <p className="text-sm font-bold text-primary">Free, no obligation · about 1 minute</p>
+              <h2 id="get-a-price-title" className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
+                Get your free price
+              </h2>
+            </div>
             <Link
               href="/track"
               className="shrink-0 text-sm font-bold text-foreground underline-offset-4 hover:underline"
@@ -339,6 +354,27 @@ function DropArt() {
       <path d="M20 52 a10 10 0 0 0 10 10" className="fill-none stroke-primary" strokeWidth="4" strokeLinecap="round" />
     </svg>
   );
+}
+
+// Numbers for the hero: the average of approved reviews (only once there are
+// three, the same rule as the reviews section) and how many repairs are done.
+// A database hiccup just means the hero shows less, never a broken page.
+async function readHeroProof(): Promise<HeroProof> {
+  try {
+    const [visible, reviews, fixed] = await Promise.all([
+      testimonialsVisible(),
+      prisma.testimonial.aggregate({ where: { status: "APPROVED" }, _avg: { rating: true }, _count: true }),
+      prisma.repairTicket.count({ where: { status: { in: ["COMPLETED", "PICKED_UP"] } } }),
+    ]);
+    const rating =
+      visible && reviews._count >= 3 && reviews._avg.rating
+        ? { average: reviews._avg.rating, count: reviews._count }
+        : null;
+    return { rating, fixed };
+  } catch (e) {
+    console.error("Couldn't read hero numbers", e);
+    return { rating: null, fixed: 0 };
+  }
 }
 
 // The shop's own website photos. A missing table (migration not yet run) must
