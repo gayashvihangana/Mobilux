@@ -1,23 +1,13 @@
 import "server-only";
 import { cache } from "react";
 import { prisma } from "@/lib/prisma";
-import { normaliseDevice } from "@/lib/devices";
+import { devicePhotoKey } from "@/lib/devices";
 
 // The shop's own photos of device models (the Phone pictures page). There is
 // one row per model and only models the shop has photographed, so the whole
 // table is read once per request and looked up in memory.
 
-/**
- * The lookup key for a brand and model: lower case, spaces squashed, and the
- * brand dropped from the front of the model, so "Samsung" + "Galaxy A12" and
- * "samsung" + "Samsung Galaxy A12" find the same photo.
- */
-export function devicePhotoKey(brand: string | null, model: string | null): string {
-  const b = normaliseDevice(brand ?? "");
-  let m = normaliseDevice(model ?? "");
-  if (b && m.startsWith(`${b} `)) m = m.slice(b.length + 1);
-  return `${b}|${m}`;
-}
+export { devicePhotoKey };
 
 export type DevicePhotoLookup = (device: { brand: string | null; model: string | null }) => string | null;
 

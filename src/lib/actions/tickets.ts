@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { Prisma, type TicketStatus } from "@prisma/client";
 import { actionPermission, actionUser } from "@/lib/auth-guard";
-import { can } from "@/lib/permissions";
+import { can, isShopStaff } from "@/lib/permissions";
+import { limitByIp, waitMessage } from "@/lib/rate-limit";
 import { logAudit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import {
@@ -97,19 +98,39 @@ const createTicketSchema = z.object({
   deviceType: z.enum(DEVICE_TYPES),
   brand: z.string().trim().min(2, "Brand is required"),
   model: z.string().trim().min(1, "Model is required"),
-  issueTitle: z.string().trim().min(5, "Give the issue a short title (min 5 characters)"),
+  issueTitle: z.string().trim().min(5, "Give the issue a short title (min 5 characters)").max(120),
   issueDescription: z
     .string()
     .trim()
-    .min(20, "Describe the issue in at least 20 characters"),
+    .min(20, "Describe the issue in at least 20 characters")
+    .max(2000)
+    // Browsers send a form's line breaks as \r\n.
+    .transform((v) => v.replace(/\r\n?/g, "\n")),
+  // Only asked of visitors without an account (the home page's step-by-step
+  // form); a signed-in customer's name and number are on their account.
+  customerName: optionalText(120),
+  customerPhone: optionalText(30),
 });
 
+/**
+ * A repair request from the website: a signed-in customer's own form
+ * (/repairs/new), or the home page's "What happened to your phone?" steps,
+ * where a visitor without an account leaves a name and phone number instead.
+ * Either way it arrives as SUBMITTED and waits for the shop to confirm it.
+ */
 export async function createTicket(
   _prev: TicketFormState,
   formData: FormData,
 ): Promise<TicketFormState> {
   const user = await actionUser();
-  if (!user) redirect("/login");
+  // The shop team trying the public form should not file repairs under
+  // their own staff account; theirs is treated like any visitor's.
+  const customer = user && !isShopStaff(user) ? user : null;
+  const guest = formData.get("guest") === "1";
+  if (!customer && !guest) redirect("/login");
+
+  // A hidden box people never see or fill in; bots fill in everything.
+  if (formData.get("website")) return { error: "Couldn't send that. Please call us instead." };
 
   const parsed = createTicketSchema.safeParse({
     deviceType: formData.get("deviceType"),
@@ -117,9 +138,30 @@ export async function createTicket(
     model: formData.get("model"),
     issueTitle: formData.get("issueTitle"),
     issueDescription: formData.get("issueDescription"),
+    customerName: formData.get("customerName"),
+    customerPhone: formData.get("customerPhone"),
   });
   if (!parsed.success) {
     return { fieldErrors: parsed.error.flatten().fieldErrors };
+  }
+  const { customerName, customerPhone, ...device } = parsed.data;
+
+  if (!customer) {
+    const fieldErrors: Record<string, string[]> = {};
+    if (!customerName || customerName.length < 2) fieldErrors.customerName = ["Tell us your name."];
+    const badPhone = customerPhone ? phoneError(customerPhone) : "Add a phone number we can call.";
+    if (badPhone) fieldErrors.customerPhone = [badPhone];
+    if (Object.keys(fieldErrors).length > 0) return { fieldErrors };
+
+    // Anyone can send this, and every request notifies the whole shop.
+    const throttle = await limitByIp("repairRequest");
+    if (!throttle.ok) {
+      return {
+        error: `That's a lot of requests from here. Please try again in ${waitMessage(
+          throttle.retryAfter,
+        )}, or call us.`,
+      };
+    }
   }
 
   const photos = formData
@@ -132,8 +174,10 @@ export async function createTicket(
     const ticketNumber = await nextTicketNumber(tx);
     const created = await tx.repairTicket.create({
       data: {
-        ...parsed.data,
-        customerId: user.id,
+        ...device,
+        ...(customer
+          ? { customerId: customer.id, customerPhone: customerPhone ?? null }
+          : { customerName, customerPhone }),
         photos: uploaded.urls ?? [],
         ticketNumber,
         // Online submissions wait for shop acceptance before entering the
@@ -156,11 +200,12 @@ export async function createTicket(
     select: { id: true },
   });
   if (admins.length > 0) {
+    const who = customer ? "" : ` (${customerName}, ${customerPhone})`;
     await prisma.notification.createMany({
       data: admins.map((a) => ({
         userId: a.id,
         title: `New repair request ${ticket.ticketNumber} — needs confirmation`,
-        body: `${parsed.data.brand} ${parsed.data.model} — ${parsed.data.issueTitle}`,
+        body: `${device.brand} ${device.model} — ${device.issueTitle}${who}`,
         href: `/admin/tickets/${ticket.id}`,
       })),
     });
@@ -168,7 +213,9 @@ export async function createTicket(
 
   revalidatePath("/dashboard");
   revalidatePath("/admin");
-  redirect(`/repairs/${ticket.id}?created=1`);
+  if (customer) redirect(`/repairs/${ticket.id}?created=1`);
+  // No account to show it in: the tracking link is theirs to keep.
+  redirect(`/track/${ticket.trackToken}?sent=1#sent`);
 }
 
 // A phone number that cannot be dialled is worse than none: the tracker's

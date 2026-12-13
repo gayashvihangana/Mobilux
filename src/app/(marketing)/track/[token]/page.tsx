@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { MessageCircle, SearchX } from "lucide-react";
+import { Check, MessageCircle, SearchX } from "lucide-react";
 import { getShopInfo, shopWhatsappLink } from "@/lib/settings";
 import { findByToken } from "@/lib/track";
 import { invoicePath } from "@/lib/bill";
@@ -19,10 +19,12 @@ export const metadata: Metadata = {
 
 export default async function TrackByTokenPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ token: string }>;
+  searchParams: Promise<{ sent?: string }>;
 }) {
-  const { token } = await params;
+  const [{ token }, { sent }] = await Promise.all([params, searchParams]);
 
   // The token is unguessable, so this is not really brute-forceable — the
   // limit is here so a flood of bad links can't be used to hammer the
@@ -81,6 +83,21 @@ export default async function TrackByTokenPage({
           Where is my device?
         </h1>
       </div>
+      {/* Just sent from the home page's "What happened to your phone?" steps. */}
+      {sent ? (
+        <div id="sent" className="mt-8 flex scroll-mt-32 items-start gap-4 rounded-2xl bg-success/10 p-5 text-left">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-success text-white">
+            <Check className="size-5" strokeWidth={3} />
+          </span>
+          <div>
+            <p className="font-extrabold">Got it! We&apos;ll call you soon with a price.</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Keep this page: bookmark it or add it to your home screen to
+              follow your repair.
+            </p>
+          </div>
+        </div>
+      ) : null}
       <TrackResult ticket={ticket} />
       <BillLink token={token} />
     </div>

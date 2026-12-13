@@ -13,6 +13,9 @@ import { Button } from "@/components/ui/button";
 import { WhatsAppIcon } from "@/components/whatsapp";
 import { TestimonialsSection } from "@/components/testimonials-section";
 import { cn, jsonLdScript } from "@/lib/utils";
+import { devicePhotoMap } from "@/lib/device-photos";
+import { popularModels } from "@/lib/popular-models";
+import { FixFlow } from "@/components/fix-flow/fix-flow";
 
 /** "Pannipitiya" from "12 Temple Road, Pannipitiya" — the last part names the town. */
 function townOf(address: string) {
@@ -49,13 +52,14 @@ function buildJsonLd(shop: ShopInfo, town: string) {
 }
 
 export default async function HomePage() {
-  const shop = await getShopInfo();
+  const [shop, photoMap, popular] = await Promise.all([
+    getShopInfo(),
+    devicePhotoMap(),
+    popularModels(),
+  ]);
+  const photos = Object.fromEntries(photoMap);
   const town = townOf(shop.address);
   const open = isOpenNow(shop.weekHours);
-  const photoQuote = shopWhatsappLink(
-    shop,
-    "Hi! I'd like a price for a repair. Here is a photo of the problem:",
-  );
   const chat = shopWhatsappLink(shop, `Hi ${shop.name}! I have a question.`);
   const directions = shop.address
     ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
@@ -70,53 +74,42 @@ export default async function HomePage() {
         dangerouslySetInnerHTML={{ __html: jsonLdScript(buildJsonLd(shop, town)) }}
       />
 
-      <div className="mx-auto max-w-6xl space-y-4 px-4 pt-24 pb-16 sm:space-y-5 sm:pt-28">
-        {/* ── Hero ─────────────────────────────────────────────── */}
-        <section className="grid gap-4 sm:gap-5 lg:grid-cols-[1.2fr_1fr]">
-          <div className="flex flex-col justify-center rounded-[28px] bg-card p-6 sm:p-12">
-            {town ? (
-              <p className="self-start rounded-full bg-primary/10 px-3.5 py-1.5 text-sm font-bold text-primary">
-                Phone repair in {town}
-              </p>
-            ) : null}
-            <h1 className="font-display mt-5 text-[2.6rem] leading-[1.02] font-extrabold tracking-tight text-balance sm:text-6xl">
-              We fix the board, not just the screen.
-            </h1>
-            <p className="mt-5 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-              Chip-level repair for phones other shops send back. You get a
-              price before any work starts, and you can follow the repair from
-              your own phone.
-            </p>
-            <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-              <Button asChild size="lg" variant="ink" className="h-14 px-7">
-                <a
-                  href={photoQuote ?? (shop.phone ? telHref(shop.phone) : "/track")}
-                  {...(photoQuote ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-                >
-                  {photoQuote ? "Send a photo for a price" : "Call for a price"}
-                </a>
-              </Button>
-              <Button asChild size="lg" variant="secondary" className="h-14 px-7">
-                <Link href="/track">Track my repair</Link>
-              </Button>
-            </div>
-            <p className="mt-6 flex flex-wrap gap-x-6 gap-y-1.5 text-sm font-medium text-muted-foreground">
-              {shop.hours ? <span>{shop.hours}</span> : null}
-              {shop.phone ? (
-                <a href={telHref(shop.phone)} className="hover:text-foreground">
-                  {shop.phone}
-                </a>
+      <div className="mx-auto max-w-6xl space-y-4 px-4 pt-20 pb-16 sm:space-y-5 sm:pt-28">
+        {/* ── Fix my phone: one question at a time ─────────────── */}
+        <section aria-label="Get your phone fixed" className="space-y-3">
+          <div className="flex items-center justify-between gap-3 px-1">
+            <p className="truncate text-sm font-bold text-primary">
+              {town ? `Phone repair in ${town}` : shop.name}
+              {shop.warrantyDays > 0 ? (
+                <span className="font-semibold text-muted-foreground"> · {shop.warrantyDays}-day warranty</span>
               ) : null}
-              {shop.warrantyDays > 0 ? <span>{shop.warrantyDays}-day warranty</span> : null}
             </p>
+            <Link
+              href="/track"
+              className="shrink-0 text-sm font-bold text-foreground underline-offset-4 hover:underline"
+            >
+              Track my repair
+            </Link>
           </div>
-
-          <HeroCard image={SITE_IMAGES.hero} />
+          <FixFlow photos={photos} popular={popular} aside={<TalkButtons shop={shop} chat={chat} />} />
+          {/* Wide screens show these in the side card. */}
+          <div className="rounded-[24px] bg-card p-4 lg:hidden">
+            <p className="mb-3 px-1 text-sm font-bold">Rather talk to us?</p>
+            <TalkButtons shop={shop} chat={chat} />
+          </div>
         </section>
 
         {/* ── Services ─────────────────────────────────────────── */}
         <section id="services" className="scroll-mt-24">
-          <h2 className="sr-only">What we repair</h2>
+          <div className="mt-6 mb-4 px-1 sm:mt-10 sm:mb-5">
+            <h2 className="font-display text-2xl font-extrabold tracking-tight text-balance sm:text-4xl">
+              We fix the board, not just the screen.
+            </h2>
+            <p className="mt-2 max-w-2xl text-base text-muted-foreground">
+              Chip-level repair for phones other shops send back. You get a
+              price before any work starts.
+            </p>
+          </div>
           <div className="grid gap-4 sm:gap-5 md:grid-cols-3">
             <ServiceCard
               title="Chip-level board repair"
@@ -213,43 +206,23 @@ export default async function HomePage() {
   );
 }
 
-// The blue card beside the headline: the shop's photo when one is set,
-// otherwise a drawn phone with a tracking card floating over it.
-function HeroCard({ image }: { image: SiteImage }) {
+function TalkButtons({ shop, chat }: { shop: ShopInfo; chat: string | null }) {
   return (
-    <div className="relative min-h-80 overflow-hidden rounded-[28px] bg-primary sm:min-h-[26rem]">
-      {image.src ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={image.src} alt={image.alt} className="absolute inset-0 size-full object-cover" />
-      ) : (
-        <div
-          aria-hidden
-          className="absolute top-6 -right-6 bottom-[-4rem] w-[62%] rotate-[-8deg] rounded-[44px] border-[12px] border-ink bg-primary-foreground/95 p-5 sm:right-10 sm:w-[52%]"
-        >
-          <div className="mt-24 space-y-3.5">
-            <div className="h-20 rounded-2xl bg-primary/10" />
-            <div className="h-14 rounded-2xl bg-primary/10" />
-            <div className="h-14 rounded-2xl bg-primary/10" />
-          </div>
-        </div>
-      )}
-      {/* An example of what a customer sees on the tracking link. */}
-      <div className="absolute top-5 left-5 w-64 max-w-[calc(100%-2.5rem)] rounded-2xl bg-card p-4 text-card-foreground sm:top-6 sm:left-6">
-        <p className="text-xs font-semibold text-muted-foreground">Your repair · live</p>
-        <p className="mt-1 text-lg font-extrabold">Repairing</p>
-        <div className="mt-2 grid grid-cols-6 gap-1" aria-hidden>
-          {[0, 1, 2, 3, 4, 5].map((i) => (
-            <span
-              key={i}
-              className={cn(
-                "h-1.5 rounded-full",
-                i < 3 ? "bg-foreground" : i === 3 ? "bg-primary" : "bg-border",
-              )}
-            />
-          ))}
-        </div>
-        <p className="mt-2 text-xs text-muted-foreground">Step 4 of 6 · follow it from your phone</p>
-      </div>
+    <div className="grid grid-cols-2 gap-2.5">
+      {chat ? (
+        <Button asChild size="lg" variant="secondary" className="h-12 rounded-2xl">
+          <a href={chat} target="_blank" rel="noopener noreferrer">
+            <WhatsAppIcon className="size-5" /> WhatsApp
+          </a>
+        </Button>
+      ) : null}
+      {shop.phone ? (
+        <Button asChild size="lg" variant="secondary" className="h-12 rounded-2xl">
+          <a href={telHref(shop.phone)}>
+            <Phone /> Call
+          </a>
+        </Button>
+      ) : null}
     </div>
   );
 }
