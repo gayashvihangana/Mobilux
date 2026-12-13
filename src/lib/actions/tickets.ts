@@ -47,6 +47,7 @@ import {
   syncCompletedRepairs,
 } from "@/lib/completed-repairs";
 import { nextTicketNumber } from "@/lib/next-ticket-number";
+import { colomboDay, colomboToday, dayLabel, instantOnDay, isDay } from "@/lib/step-dates";
 
 export type TicketFormState = {
   error?: string;
@@ -1021,6 +1022,92 @@ export async function updateStatusNote(
   return { success: true };
 }
 
+/**
+ * For the step windows: the day of the repair's latest timeline entry and
+ * today, both in shop time. A step window offers other days only when the
+ * latest entry is from before today.
+ */
+export async function stepTiming(ticketId: string): Promise<{ lastDay: string; today: string } | null> {
+  if (!(await actionPermission("repair:write"))) return null;
+  const last = await prisma.statusUpdate.findFirst({
+    where: { ticketId },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: { createdAt: true },
+  });
+  const today = colomboToday();
+  return { lastDay: last ? colomboDay(last.createdAt) : today, today };
+}
+
+/**
+ * Moves a timeline entry to another day, for a step saved on the wrong one.
+ * It keeps its time of day and its place: no earlier than the step before it
+ * and no later than the step after it. Moving the first entry moves the day
+ * the repair came in; moving the step that finished it moves the finished day.
+ */
+export async function changeStatusDate(input: { updateId: string; day: string }): Promise<TicketFormState> {
+  const actor = await actionPermission("repair:write");
+  if (!actor) return { error: "Not authorized." };
+  if (!isDay(input.day)) return { error: "Pick a day." };
+  if (input.day > colomboToday()) return { error: "The date can't be in the future." };
+
+  const entry = await prisma.statusUpdate.findUnique({
+    where: { id: input.updateId },
+    select: { id: true, ticketId: true, createdAt: true },
+  });
+  if (!entry) return { error: "Timeline entry not found." };
+  const [entries, ticket] = await Promise.all([
+    prisma.statusUpdate.findMany({
+      where: { ticketId: entry.ticketId },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: { id: true, status: true, createdAt: true },
+    }),
+    prisma.repairTicket.findUnique({
+      where: { id: entry.ticketId },
+      select: { completedAt: true, ticketNumber: true },
+    }),
+  ]);
+  if (!ticket) return { error: "Repair not found." };
+  const i = entries.findIndex((e) => e.id === entry.id);
+  const prev = entries[i - 1];
+  const next = entries[i + 1];
+  if (prev && input.day < colomboDay(prev.createdAt)) {
+    return { error: `Pick ${dayLabel(colomboDay(prev.createdAt))} or later: the step before it was on that day.` };
+  }
+  if (next && input.day > colomboDay(next.createdAt)) {
+    return { error: `Pick ${dayLabel(colomboDay(next.createdAt))} or earlier: the step after it was on that day.` };
+  }
+  const when = instantOnDay(input.day, {
+    after: prev?.createdAt,
+    before: next?.createdAt,
+    clockOf: entry.createdAt,
+  });
+  if (!when) return { error: "There's no room on that day between the steps around it." };
+
+  const firstDone = entries.find((e) => DONE_TICKET_STATUSES.includes(e.status));
+  await prisma.$transaction(async (tx) => {
+    await tx.statusUpdate.update({ where: { id: entry.id }, data: { createdAt: when } });
+    await tx.repairTicket.update({
+      where: { id: entry.ticketId },
+      data: {
+        ...(i === 0 ? { createdAt: when } : {}),
+        ...(firstDone?.id === entry.id && ticket.completedAt ? { completedAt: when } : {}),
+      },
+    });
+    await logAudit(tx, actor, "statusUpdate.date", "RepairTicket", entry.ticketId, {
+      ticket: ticket.ticketNumber,
+      step: entries[i].status,
+      from: colomboDay(entry.createdAt),
+      to: input.day,
+    });
+  });
+
+  revalidatePath(`/admin/tickets/${entry.ticketId}`);
+  revalidatePath("/admin/tickets");
+  revalidatePath(`/repairs/${entry.ticketId}`);
+  revalidatePath("/track");
+  return { success: true };
+}
+
 export async function deleteStatusUpdate(
   _prev: TicketFormState,
   formData: FormData,
@@ -1107,11 +1194,36 @@ export async function deleteStatusUpdate(
 
 // ── Admin: status pipeline updates ───────────────────────────────
 
+/**
+ * When a step entered late goes on the timeline: on the picked day (shop
+ * time), after the step before it. Null means now (no day, or today).
+ */
+async function stepInstant(ticketId: string, at: string | undefined): Promise<{ when: Date | null } | { error: string }> {
+  const today = colomboToday();
+  if (!at || at === today) return { when: null };
+  if (!isDay(at)) return { error: "Pick the day this step happened." };
+  if (at > today) return { error: "The step's date can't be in the future." };
+  const last = await prisma.statusUpdate.findFirst({
+    where: { ticketId },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: { createdAt: true },
+  });
+  if (last && at < colomboDay(last.createdAt)) {
+    return { error: `Pick ${dayLabel(colomboDay(last.createdAt))} or later: the step before it was on that day.` };
+  }
+  const when = instantOnDay(at, { after: last?.createdAt });
+  if (!when) return { error: "There's no room for another step on that day. Pick a later day." };
+  return { when };
+}
+
 const updateStatusSchema = z.object({
   ticketId: z.string().min(1),
   status: z.enum(TICKET_STATUSES),
   // nullish: the one-tap buttons send no note field at all.
   note: z.string().trim().max(500).nullish().or(z.literal("")).transform((v) => v || undefined),
+  // The day the step happened (YYYY-MM-DD, shop time) when it is entered
+  // late. Empty or today means now.
+  at: z.string().nullish().transform((v) => v || undefined),
 });
 
 // Items logged by the Mark-as-Received dialog ("what did the customer hand
@@ -1209,10 +1321,11 @@ export async function updateTicketStatus(
     ticketId: formData.get("ticketId"),
     status: formData.get("status"),
     note: formData.get("note"),
+    at: formData.get("at"),
   });
   if (!parsed.success) return { error: "Invalid status update." };
 
-  const { ticketId, status, note } = parsed.data;
+  const { ticketId, status, note, at } = parsed.data;
   const ticket = await prisma.repairTicket.findUnique({
     where: { id: ticketId },
     select: {
@@ -1242,6 +1355,14 @@ export async function updateTicketStatus(
   if (isRewind(ticket.status, status as TicketStatus)) {
     return rewindTicketStatus(ticket, status as TicketStatus, note);
   }
+
+  // Entered late: the step goes on the day it really happened, after the
+  // step before it. Catching up on the past is not news, so the customer
+  // gets no message for it.
+  const resolved = await stepInstant(ticketId, at);
+  if ("error" in resolved) return { error: resolved.error };
+  const when = resolved.when;
+  const backdated = when !== null;
 
   // Items handed over with the device — only sent by the Mark-as-Received
   // dialog, so they're ignored for any other transition.
@@ -1326,7 +1447,7 @@ export async function updateTicketStatus(
         status: status as TicketStatus,
         ...(receivedItems.length > 0 ? { receivedItems } : {}),
         ...(becameDone && !ticket.completedAt
-          ? { completedAt: new Date() }
+          ? { completedAt: when ?? new Date() }
           : {}),
       },
     });
@@ -1336,10 +1457,13 @@ export async function updateTicketStatus(
         status: status as TicketStatus,
         note: note || itemsNote || null,
         photo: photoUrl,
+        ...(when ? { createdAt: when } : {}),
       },
     });
     if (ticket.customerId) {
       await syncCompletedRepairs(tx, ticket.customerId);
+    }
+    if (ticket.customerId && !backdated) {
       await tx.notification.create({
         data: {
           userId: ticket.customerId,
@@ -1353,7 +1477,7 @@ export async function updateTicketStatus(
 
   // Email is best-effort — sendEmail never throws and no-ops when
   // RESEND_API_KEY isn't configured.
-  if (ticket.customer?.email) {
+  if (ticket.customer?.email && !backdated) {
     await sendEmail({
       to: ticket.customer.email,
       subject: notifTitle,
@@ -1457,6 +1581,8 @@ export async function moveTicket(input: {
   billItems?: StepBillItem[];
   /** Diagnosed: what was found, written on the Diagnosing step. */
   diagnosis?: string;
+  /** The day the step happened (YYYY-MM-DD) when entered late; empty means now. */
+  at?: string;
 }): Promise<MoveResult> {
   if (!(await actionPermission("repair:write"))) {
     return { ok: false, error: "Not authorized." };
@@ -1469,6 +1595,9 @@ export async function moveTicket(input: {
   if (isRewind(ticket.status, input.status)) {
     return { ok: false, error: "This repair has already moved on. Refresh the page." };
   }
+  // Check a late step's day before saving anything else.
+  const timing = await stepInstant(input.ticketId, input.at);
+  if ("error" in timing) return { ok: false, error: timing.error };
 
   if (input.estimatedCost !== undefined) {
     const price = Number(input.estimatedCost);
@@ -1532,6 +1661,7 @@ export async function moveTicket(input: {
   form.set("ticketId", input.ticketId);
   form.set("status", input.status);
   if (input.note?.trim()) form.set("note", input.note.trim().slice(0, 500));
+  if (input.at) form.set("at", input.at);
   const result = await updateTicketStatus(null, form);
   if (!result?.success) {
     return { ok: false, error: result?.error ?? "Could not update the repair." };

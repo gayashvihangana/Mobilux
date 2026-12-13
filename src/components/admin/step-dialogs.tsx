@@ -116,6 +116,7 @@ export function DiagnosedDialog({
   deviceName,
   pending,
   onSave,
+  when,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -123,6 +124,8 @@ export function DiagnosedDialog({
   deviceName: string;
   pending: boolean;
   onSave: (result: DiagnosedResult) => void;
+  /** The "When did this happen?" line, for a repair caught up late. */
+  when?: React.ReactNode;
 }) {
   const ctx = useStepContext(ticketId, open);
   const [comment, setComment] = useState(DIAGNOSED_DEFAULT);
@@ -271,6 +274,7 @@ export function DiagnosedDialog({
           aria-invalid={priceBad || undefined}
         />
       </div>
+      {when}
     </Shell>
   );
 }
@@ -287,6 +291,7 @@ export function PartArrivedDialog({
   pending,
   defaultComment,
   onSave,
+  when,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -295,6 +300,8 @@ export function PartArrivedDialog({
   pending: boolean;
   defaultComment: string;
   onSave: (result: { comment: string; parts: PartEntry[] }) => void;
+  /** The "When did this happen?" line, for a repair caught up late. */
+  when?: React.ReactNode;
 }) {
   const ctx = useStepContext(ticketId, open);
   const [rows, setRows] = useState<PartRow[]>([]);
@@ -467,6 +474,7 @@ export function PartArrivedDialog({
         }}
         onSkip={nextAsk}
       />
+      {when}
     </Shell>
   );
 }
@@ -502,6 +510,7 @@ export function MarkReadyDialog({
   pending,
   defaultComment,
   onSave,
+  when,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -510,6 +519,8 @@ export function MarkReadyDialog({
   pending: boolean;
   defaultComment: string;
   onSave: (result: ReadyResult) => void;
+  /** The "When did this happen?" line, for a repair caught up late. */
+  when?: React.ReactNode;
 }) {
   const ctx = useStepContext(ticketId, open);
   const [rows, setRows] = useState<PriceRow[]>([]);
@@ -733,6 +744,7 @@ export function MarkReadyDialog({
         </Label>
         <Textarea id="mr-comment" rows={2} maxLength={500} value={comment} onChange={(e) => setComment(e.target.value)} className="resize-none" />
       </div>
+      {when}
     </Shell>
   );
 }

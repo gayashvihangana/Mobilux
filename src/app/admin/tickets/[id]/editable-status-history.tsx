@@ -1,8 +1,8 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Check, Loader2, MoreHorizontal, Pencil, Trash2, TriangleAlert } from "lucide-react";
+import { CalendarDays, Check, Loader2, MoreHorizontal, Pencil, Trash2, TriangleAlert } from "lucide-react";
 import type { StatusUpdate } from "@prisma/client";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
   DropdownMenu,
@@ -20,7 +21,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { deleteStatusUpdate, updateStatusNote } from "@/lib/actions/tickets";
+import { changeStatusDate, deleteStatusUpdate, updateStatusNote } from "@/lib/actions/tickets";
+import { colomboDay, colomboToday, dayLabel } from "@/lib/step-dates";
 import {
   entryDescription,
   IssueRow,
@@ -72,6 +74,66 @@ function NoteEditor({
           ) : (
             <Check className="size-3.5" />
           )}
+          Save
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={onClose}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+// Moves an entry to another day, for a step saved on the wrong one. The day
+// can't go before the step before it or after the step after it.
+function DateEditor({
+  update,
+  min,
+  max,
+  onClose,
+}: {
+  update: StatusUpdate;
+  min: string | null;
+  max: string;
+  onClose: () => void;
+}) {
+  const [day, setDay] = useState(colomboDay(update.createdAt));
+  const [pending, start] = useTransition();
+  const current = colomboDay(update.createdAt);
+
+  return (
+    <form
+      className="mt-2 space-y-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (day === current) return onClose();
+        start(async () => {
+          const res = await changeStatusDate({ updateId: update.id, day });
+          if (res?.error) toast.error(res.error);
+          else {
+            toast.success(`Moved to ${dayLabel(day)}.`);
+            onClose();
+          }
+        });
+      }}
+    >
+      <Input
+        type="date"
+        aria-label="Day this step happened"
+        value={day}
+        min={min ?? undefined}
+        max={max}
+        onChange={(e) => e.target.value && setDay(e.target.value)}
+        className="h-10 w-auto"
+        autoFocus
+      />
+      <p className="text-xs text-muted-foreground">
+        {min ? `Between ${dayLabel(min)} and ${dayLabel(max)}, ` : `Up to ${dayLabel(max)}, `}
+        so the steps stay in order. The customer isn&apos;t sent a message.
+      </p>
+      <div className="flex gap-2">
+        <Button type="submit" size="sm" disabled={pending}>
+          {pending ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
           Save
         </Button>
         <Button type="button" size="sm" variant="ghost" onClick={onClose}>
@@ -169,10 +231,25 @@ export function EditableStatusHistory({
 }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [datingId, setDatingId] = useState<string | null>(null);
 
   const closeAll = () => {
     setEditingId(null);
     setDeletingId(null);
+    setDatingId(null);
+  };
+
+  // Each entry's day limits: no earlier than the one before it, no later
+  // than the one after it (or today). `updates` arrives newest-first.
+  const today = colomboToday();
+  const limits = (id: string) => {
+    const i = updates.findIndex((u) => u.id === id);
+    const newer = updates[i - 1];
+    const older = updates[i + 1];
+    return {
+      min: older ? colomboDay(older.createdAt) : null,
+      max: newer ? colomboDay(newer.createdAt) : today,
+    };
   };
 
   // Same newest-first merge as StatusHistory: real (editable) status
@@ -224,6 +301,7 @@ export function EditableStatusHistory({
         const isNow = update.id === topUpdateId && update.status === status;
         const editing = editingId === update.id;
         const deleting = deletingId === update.id;
+        const dating = datingId === update.id;
         return (
           <TimelineItem
             key={row.key}
@@ -235,7 +313,7 @@ export function EditableStatusHistory({
             badge={isNow && update.status !== "PICKED_UP" && update.status !== "CANCELLED" ? <Tag tone="primary">Now</Tag> : null}
             withLine={withLine}
             actions={
-              editing ? null : (
+              editing || dating ? null : (
                 <DropdownMenu>
                   <DropdownMenuTrigger
                     aria-label={`More for the ${statusLabel(update.status)} entry`}
@@ -246,11 +324,19 @@ export function EditableStatusHistory({
                   <DropdownMenuContent align="end" className="min-w-40">
                     <DropdownMenuItem
                       onSelect={() => {
-                        setDeletingId(null);
+                        closeAll();
                         setEditingId(update.id);
                       }}
                     >
                       <Pencil /> Edit note
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onSelect={() => {
+                        closeAll();
+                        setDatingId(update.id);
+                      }}
+                    >
+                      <CalendarDays /> Change date
                     </DropdownMenuItem>
                     {canDelete ? (
                       <DropdownMenuItem
@@ -270,6 +356,8 @@ export function EditableStatusHistory({
           >
             {editing ? (
               <NoteEditor update={update} onClose={closeAll} />
+            ) : dating ? (
+              <DateEditor update={update} {...limits(update.id)} onClose={closeAll} />
             ) : (
               <>
                 <p className="whitespace-pre-wrap">
