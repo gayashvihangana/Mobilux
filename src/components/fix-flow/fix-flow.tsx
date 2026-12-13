@@ -58,6 +58,7 @@ import {
   Volume2,
   VolumeX,
   Wifi,
+  RotateCcw,
   Wrench,
   Zap,
   Ear,
@@ -705,6 +706,15 @@ export function FixFlow({
               );
             })}
           </ol>
+          {history.length > 0 ? (
+            <button
+              type="button"
+              onClick={startOver}
+              className="-mr-1.5 hidden h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-bold text-muted-foreground transition hover:bg-secondary hover:text-foreground active:scale-95 sm:flex"
+            >
+              <RotateCcw className="size-4" /> Start over
+            </button>
+          ) : null}
         </div>
 
         {/* The problem picked so far, on narrow screens (wide ones have the side card). */}
@@ -743,13 +753,14 @@ export function FixFlow({
           </p>
         ) : null}
 
-        {history.length > 1 && step !== "you" ? (
+        {/* On a phone the top row has no room, so Start over sits here. */}
+        {history.length > 0 ? (
           <button
             type="button"
             onClick={startOver}
-            className="mt-5 text-sm font-semibold text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+            className="mt-6 flex h-11 w-full items-center justify-center gap-2 rounded-2xl border text-sm font-bold text-muted-foreground transition hover:bg-secondary hover:text-foreground active:scale-[0.98] sm:hidden"
           >
-            Start again
+            <RotateCcw className="size-4" /> Start over
           </button>
         ) : null}
       </div>

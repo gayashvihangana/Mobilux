@@ -40,6 +40,7 @@ const NAV_GROUPS: { label: string; links: GuardedLink[] }[] = [
   {
     label: "Shop",
     links: [
+      { href: "/admin/quotes", label: "Price quote", icon: "quotes", need: "bill:write" },
       { href: "/admin/orders", label: "Orders", icon: "orders", need: "order:write" },
       { href: "/admin/products", label: "Products", icon: "products", need: "product:write" },
       { href: "/admin/suppliers", label: "Suppliers", icon: "suppliers", need: "repair:write" },
