@@ -334,6 +334,11 @@
   .animate-star-pop {
     animation: none !important;
   }
+  /* The home-page hero: everything simply shows, nothing floats or pulses. */
+  .hero-motion,
+  .hero-motion * {
+    animation: none !important;
+  }
 }
 
 /* ── Tables on phones ─────────────────────────────────────────────

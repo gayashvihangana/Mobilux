@@ -678,7 +678,8 @@ export function FixFlow({
             </button>
           ) : (
             <span className="shrink-0 rounded-full bg-primary/10 px-3 py-1.5 text-sm font-bold text-primary">
-              Free · 1 minute
+              <span className="sm:hidden">Free</span>
+              <span className="hidden sm:inline">Free · 1 minute</span>
             </span>
           )}
           <ol className="flex flex-1 gap-1.5" aria-label={`Step ${at + 1} of ${order.length}`}>
@@ -734,13 +735,13 @@ export function FixFlow({
               direction === "forward" ? "slide-in-from-right-6" : "slide-in-from-left-6",
             )}
           >
-            <h1
+            <h2
               ref={headingRef}
               tabIndex={-1}
               className="font-display mt-5 text-[1.9rem] leading-[1.08] font-extrabold tracking-tight text-balance outline-none sm:mt-6 sm:text-4xl"
             >
               {question}
-            </h1>
+            </h2>
             {lead ? <p className="mt-2 text-base text-muted-foreground">{lead}</p> : null}
             <div className="mt-5 sm:mt-6">{body}</div>
           </div>
