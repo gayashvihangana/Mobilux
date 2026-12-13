@@ -19,6 +19,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { moveTicket, undoTicketMove, type StepBillItem } from "@/lib/actions/tickets";
 import { defaultStepNote, NEXT_STEP_ACTION, nextStatus, statusLabel } from "@/lib/status";
 import { cn } from "@/lib/utils";
+import { StepWhen } from "@/components/admin/step-when";
 import type { PartEntry } from "@/lib/parts";
 import {
   DIAGNOSED_DEFAULT,
@@ -71,6 +72,8 @@ export function NextStepButton({
   const [pending, startTransition] = useTransition();
   const [priceOpen, setPriceOpen] = useState(false);
   const [stepOpen, setStepOpen] = useState(false);
+  // The day the step happened, when an old repair is caught up late; "" is now.
+  const [at, setAt] = useState("");
   const label = NEXT_STEP_ACTION[status];
   const next = nextStatus(status);
   const { variant, className: toneClass } = TONE[tone];
@@ -102,7 +105,7 @@ export function NextStepButton({
       // the same message as always (for "ready", that includes where and
       // when to collect, and the amount).
       const note = comment?.trim() && comment.trim() !== defaultStepNote(to) ? comment : undefined;
-      const result = await moveTicket({ ticketId, status: to, estimatedCost: price, note, ...extra });
+      const result = await moveTicket({ ticketId, status: to, estimatedCost: price, note, at: at || undefined, ...extra });
       if (!result.ok) {
         toast.error(result.error);
         return;
@@ -131,13 +134,17 @@ export function NextStepButton({
           variant={variant}
           size={size}
           className={buttonClass}
-          onClick={() => setPriceOpen(true)}
+          onClick={() => {
+            setAt("");
+            setPriceOpen(true);
+          }}
         >
           {label}
         </Button>
         <DiagnosedDialog
           open={priceOpen}
           onOpenChange={setPriceOpen}
+          when={<StepWhen ticketId={ticketId} open={priceOpen} value={at} onChange={setAt} />}
           ticketId={ticketId}
           deviceName={deviceName}
           pending={pending}
@@ -160,7 +167,10 @@ export function NextStepButton({
         size={size}
         className={buttonClass}
         disabled={pending}
-        onClick={() => setStepOpen(true)}
+        onClick={() => {
+          setAt("");
+          setStepOpen(true);
+        }}
       >
         {pending ? <Loader2 className="animate-spin" /> : null}
         {label}
@@ -169,6 +179,7 @@ export function NextStepButton({
         <PartArrivedDialog
           open={stepOpen}
           onOpenChange={setStepOpen}
+          when={<StepWhen ticketId={ticketId} open={stepOpen} value={at} onChange={setAt} />}
           ticketId={ticketId}
           deviceName={deviceName}
           pending={pending}
@@ -179,6 +190,7 @@ export function NextStepButton({
         <MarkReadyDialog
           open={stepOpen}
           onOpenChange={setStepOpen}
+          when={<StepWhen ticketId={ticketId} open={stepOpen} value={at} onChange={setAt} />}
           ticketId={ticketId}
           deviceName={deviceName}
           pending={pending}
@@ -196,6 +208,7 @@ export function NextStepButton({
           deviceName={deviceName}
           action={label}
           to={next}
+          when={<StepWhen ticketId={ticketId} open={stepOpen} value={at} onChange={setAt} />}
           pending={pending}
           onConfirm={(comment) => move(next, undefined, comment)}
         />
@@ -212,6 +225,7 @@ function StepDialog({
   deviceName,
   action,
   to,
+  when,
   pending,
   onConfirm,
 }: {
@@ -220,6 +234,8 @@ function StepDialog({
   deviceName: string;
   action: string;
   to: TicketStatus;
+  /** The "When did this happen?" line, for a repair caught up late. */
+  when?: React.ReactNode;
   pending: boolean;
   onConfirm: (comment: string) => void;
 }) {
@@ -277,6 +293,7 @@ function StepDialog({
               className="resize-none"
             />
           </div>
+          {when}
           <DialogFooter className="gap-2 sm:gap-2">
             <Button type="button" variant="secondary" size="lg" onClick={() => onOpenChange(false)}>
               Cancel

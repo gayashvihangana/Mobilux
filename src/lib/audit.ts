@@ -54,6 +54,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "bankAccount.delete": "Deleted a bank account",
   "bankAccount.makePrimary": "Set the default bank account",
   "devicePhoto.save": "Added a phone picture",
+  "statusUpdate.date": "Changed a repair step's date",
   "devicePhoto.remove": "Removed a phone picture",
 };
 

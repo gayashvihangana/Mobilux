@@ -72,6 +72,7 @@ import {
   STATUS_PIPELINE,
 } from "@/lib/status";
 import { RECEIVED_ITEM_PRESETS } from "@/lib/received-items";
+import { StepWhen } from "@/components/admin/step-when";
 import { FormAutosave } from "@/components/forms/form-autosave";
 import { DeviceFields } from "@/components/forms/device-fields";
 
@@ -127,6 +128,8 @@ export function StatusUpdateForm({
   useSuccessToast(state, "Status updated.");
   const [selected, setSelected] = useState<TicketStatus>(currentStatus);
   const [showOverride, setShowOverride] = useState(false);
+  // The day a step happened, when an old repair is caught up late; "" is now.
+  const [at, setAt] = useState("");
   useEffect(() => setSelected(currentStatus), [currentStatus]);
 
   // SUBMITTED is handled by the dedicated Accept card, so no forward
@@ -140,7 +143,9 @@ export function StatusUpdateForm({
       {/* Forward / back / override — all one form, one shared note */}
       <form action={formAction} className="space-y-3">
         <input type="hidden" name="ticketId" value={ticketId} />
+        <input type="hidden" name="at" value={at} />
         <FormError state={state} />
+        {terminal ? null : <StepWhen ticketId={ticketId} open value={at} onChange={setAt} />}
         <div className="space-y-2">
           <Label htmlFor="note">
             Note for customer{" "}
@@ -314,6 +319,8 @@ export function MarkReceivedDialog({
   const [open, setOpen] = useState(false);
   const [state, formAction, pending] = useActionState(updateTicketStatus, null);
   useSuccessToast(state, "Marked as Received — items logged.");
+  // The day it came in, when entered late; "" is now.
+  const [at, setAt] = useState("");
 
   const [items, setItems] = useState<ReceivedDraft[]>(() =>
     RECEIVED_ITEM_PRESETS.map((preset, index) => ({
@@ -374,6 +381,7 @@ export function MarkReceivedDialog({
         <form action={formAction} className="space-y-4">
           <input type="hidden" name="ticketId" value={ticketId} />
           <input type="hidden" name="status" value="RECEIVED" />
+          <input type="hidden" name="at" value={at} />
           <input type="hidden" name="receivedItemsJson" value={itemsJson} />
           <DialogHeader>
             <DialogTitle>What did you receive?</DialogTitle>
@@ -461,6 +469,7 @@ export function MarkReceivedDialog({
             />
           </div>
 
+          <StepWhen ticketId={ticketId} open={open} value={at} onChange={setAt} />
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
               Cancel
