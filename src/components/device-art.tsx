@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import { deviceShape, type DeviceRef, type DeviceShape } from "@/lib/device-art";
+import { brandMark, deviceShape, type BrandMark, type DeviceRef, type DeviceShape } from "@/lib/device-art";
 
 // A device seen from the front: the shop's own photo of that model when one has
 // been added on the Phone pictures page, otherwise a drawing in one shared
@@ -34,16 +34,27 @@ export function DeviceArt({
       />
     );
   }
-  return <DeviceDrawing shape={deviceShape(device)} className={className} body={body} screen={screen} />;
+  return (
+    <DeviceDrawing
+      shape={deviceShape(device)}
+      mark={brandMark(device)}
+      className={className}
+      body={body}
+      screen={screen}
+    />
+  );
 }
 
 export function DeviceDrawing({
   shape,
+  mark,
   className,
   body = "fill-ink",
   screen = "fill-card",
 }: {
   shape: DeviceShape;
+  /** The brand's mark, small in the middle of the screen. */
+  mark?: BrandMark | null;
   className?: string;
   body?: string;
   screen?: string;
@@ -55,6 +66,7 @@ export function DeviceDrawing({
       className={cn("aspect-square shrink-0 overflow-visible", className)}
     >
       <Shape shape={shape} body={body} screen={screen} />
+      {mark ? <Mark mark={mark} {...markSpot(shape)} body={body} /> : null}
     </svg>
   );
 }
@@ -82,6 +94,61 @@ function Glare({ x, y, w, h, r = 2 }: { x: number; y: number; w: number; h: numb
       fill="white"
       fillOpacity={0.14}
     />
+  );
+}
+
+/** Where the brand mark sits: the middle of the screen, and how wide it may be. */
+function markSpot(shape: DeviceShape): { x: number; y: number; width: number } {
+  switch (shape.kind) {
+    case "phone":
+      return { x: 36, y: shape.top === "home" ? 36 : 37, width: 20 };
+    case "fold":
+      return { x: 50.5, y: 36, width: 20 };
+    case "flip":
+      return { x: 36, y: 19, width: 20 };
+    case "keypad":
+      return { x: 36, y: 22.5, width: 16 };
+    case "tablet":
+      return { x: 36, y: 36, width: 26 };
+    case "laptop":
+      return { x: 36, y: 33, width: 22 };
+    case "watch":
+      return { x: 36, y: 36, width: 18 };
+    default:
+      return { x: 36, y: 36, width: 24 };
+  }
+}
+
+/**
+ * The brand, small and faint like a start-up screen: an apple for Apple, the
+ * brand's name written its own way for everyone else.
+ */
+function Mark({ mark, x, y, width, body }: { mark: BrandMark; x: number; y: number; width: number; body: string }) {
+  if (mark.kind === "apple") {
+    // A plain apple with a leaf, 7 units tall, centred on (x, y).
+    return (
+      <g transform={`translate(${x - 3.2} ${y - 3.9})`} className={body} opacity={0.65}>
+        <path d="M3.2 2.3 C1.4 1.4 0 2.8 0 4.6 C0 6.6 1.4 8 2.3 8 C2.8 8 2.9 7.7 3.2 7.7 C3.5 7.7 3.6 8 4.1 8 C5 8 6.4 6.6 6.4 4.6 C6.4 2.8 5 1.4 3.2 2.3 Z" />
+        <path d="M3.3 1.9 C3.3 0.9 4 0.2 4.9 0 C4.9 1 4.2 1.8 3.3 1.9 Z" />
+      </g>
+    );
+  }
+  // Roughly 0.62 of the font size per letter; shrink long names to fit.
+  const size = Math.min(5, width / Math.max(1, mark.text.length * 0.62));
+  return (
+    <text
+      x={x}
+      y={y}
+      textAnchor="middle"
+      dominantBaseline="central"
+      fontSize={size}
+      fontWeight={800}
+      letterSpacing={0.1}
+      className={body}
+      opacity={0.65}
+    >
+      {mark.text}
+    </text>
   );
 }
 

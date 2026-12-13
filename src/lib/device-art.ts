@@ -132,3 +132,54 @@ export function deviceShape({ deviceType, brand, model }: DeviceRef): DeviceShap
   if (b === "apple" || /iphone/.test(m)) return applePhone(m);
   return androidPhone(b, m);
 }
+
+/** The small brand mark in the middle of a drawn screen. */
+export type BrandMark = { kind: "apple" } | { kind: "text"; text: string };
+
+// How each brand writes its own name, e.g. SAMSUNG in capitals and vivo in
+// lower case. A brand not listed is shown as typed.
+const WORDMARKS: Record<string, string> = {
+  samsung: "SAMSUNG",
+  xiaomi: "Xiaomi",
+  redmi: "Redmi",
+  poco: "POCO",
+  huawei: "HUAWEI",
+  honor: "HONOR",
+  oneplus: "OnePlus",
+  google: "Google",
+  nokia: "NOKIA",
+  oppo: "OPPO",
+  vivo: "vivo",
+  realme: "realme",
+  motorola: "motorola",
+  sony: "SONY",
+  tecno: "TECNO",
+  infinix: "Infinix",
+  itel: "itel",
+  nothing: "Nothing",
+  asus: "ASUS",
+  lenovo: "Lenovo",
+  dell: "DELL",
+  hp: "hp",
+  acer: "acer",
+  msi: "MSI",
+  microsoft: "Microsoft",
+  zte: "ZTE",
+  lg: "LG",
+};
+
+export function brandMark({ brand, model }: DeviceRef): BrandMark | null {
+  const b = normaliseDevice(brand ?? "");
+  const m = normaliseDevice(model ?? "");
+  if (b === "apple" || /\b(iphone|ipad|macbook|imac)\b/.test(m)) return { kind: "apple" };
+  // Xiaomi's sub-brands carry their own name on the phone.
+  if ((b === "xiaomi" || !b) && /^redmi\b/.test(m)) return { kind: "text", text: "Redmi" };
+  if ((b === "xiaomi" || !b) && /^poco\b/.test(m)) return { kind: "text", text: "POCO" };
+  if (!b) {
+    if (/^galaxy\b/.test(m)) return { kind: "text", text: "SAMSUNG" };
+    if (/^pixel\b/.test(m)) return { kind: "text", text: "Google" };
+    return null;
+  }
+  const key = b.replace(/\s+/g, "");
+  return { kind: "text", text: WORDMARKS[key] ?? (brand ?? "").trim() };
+}

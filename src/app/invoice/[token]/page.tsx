@@ -111,10 +111,17 @@ export default async function InvoicePage({
           </section>
         ) : bill.isSettled ? (
           <section className="flex flex-col gap-3 rounded-[24px] bg-success p-5 text-white">
-            <p className="text-sm font-bold opacity-90">✓ Paid in full</p>
+            <p className="text-sm font-bold opacity-90">
+              ✓ Paid in full{bill.extraReceived > 0 ? " + appreciation" : ""}
+            </p>
             <h1 className="text-4xl leading-none font-extrabold tracking-tight tabular-nums">
-              {formatLKR(bill.total)}
+              {formatLKR(bill.total + bill.extraReceived)}
             </h1>
+            {bill.extraReceived > 0 ? (
+              <p className="text-sm font-bold opacity-90">
+                Bill {formatLKR(bill.total)} + {formatLKR(bill.extraReceived)} appreciation. We&apos;re grateful.
+              </p>
+            ) : null}
             <p className="text-sm opacity-90">
               Thank you{firstName ? `, ${firstName}` : ""}.{" "}
               {bill.payments.length > 0
@@ -220,9 +227,21 @@ export default async function InvoicePage({
                   <dd className="tabular-nums">− {formatLKR(bill.discountAmount)}</dd>
                 </div>
               ) : null}
+              {bill.isSettled && bill.extraReceived > 0 ? (
+                <>
+                  <div className="flex justify-between">
+                    <dt>Total</dt>
+                    <dd className="tabular-nums">{formatLKR(bill.total)}</dd>
+                  </div>
+                  <div className="flex justify-between text-success">
+                    <dt>Appreciation · thank you</dt>
+                    <dd className="tabular-nums">+ {formatLKR(bill.extraReceived)}</dd>
+                  </div>
+                </>
+              ) : null}
               <div className="flex justify-between font-extrabold">
                 <dt>{bill.isSettled ? "Total paid" : "Total"}</dt>
-                <dd className="tabular-nums">{formatLKR(bill.total)}</dd>
+                <dd className="tabular-nums">{formatLKR(bill.isSettled ? bill.total + bill.extraReceived : bill.total)}</dd>
               </div>
               {!bill.isSettled
                 ? bill.payments.map((p) => (

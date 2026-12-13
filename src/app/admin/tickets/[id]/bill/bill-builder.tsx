@@ -869,7 +869,7 @@ export function BillBuilder({
                 <SumRow label="Paid" value={formatLKR(live.paidTotal - live.extraReceived)} muted />
               ) : null}
               {live.extraReceived > 0 ? (
-                <SumRow label="Extra received" value={formatLKR(live.extraReceived)} muted />
+                <SumRow label="Appreciation" value={`+ ${formatLKR(live.extraReceived)}`} className="text-success" />
               ) : null}
               <div
                 className={cn(
@@ -877,8 +877,8 @@ export function BillBuilder({
                   live.balance > 0 ? "bg-warning-soft" : "bg-success/15 text-success",
                 )}
               >
-                <dt>{live.balance > 0 ? "Balance due" : "Paid in full"}</dt>
-                <dd className="tabular-nums">{formatLKR(live.balance > 0 ? live.balance : live.total)}</dd>
+                <dt>{paidLabel(live)}</dt>
+                <dd className="tabular-nums">{formatLKR(live.balance > 0 ? live.balance : live.total + live.extraReceived)}</dd>
               </div>
             </dl>
             {partsCost > 0 ? (
@@ -942,10 +942,10 @@ export function BillBuilder({
       <div className="fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 flex items-center gap-3 border-t border-border bg-card px-4 py-3 lg:hidden">
         <div className="min-w-0 flex-1">
           <p className="text-xs font-bold text-muted-foreground">
-            {live.balance > 0 ? "Balance due" : "Paid in full"}
+            {paidLabel(live)}
           </p>
           <p className="text-xl font-extrabold tabular-nums">
-            {formatLKR(live.balance > 0 ? live.balance : live.total)}
+            {formatLKR(live.balance > 0 ? live.balance : live.total + live.extraReceived)}
           </p>
         </div>
         {dirty && !isDraft ? (
@@ -1280,6 +1280,12 @@ function PaymentsCard({
   );
 }
 
+/** The headline over the big amount: what's owed, or that it's paid (and tipped). */
+function paidLabel(b: { balance: number; extraReceived: number }): string {
+  if (b.balance > 0) return "Balance due";
+  return b.extraReceived > 0 ? "Paid in full + appreciation" : "Paid in full";
+}
+
 function RecordPaymentDialog({
   open,
   onOpenChange,
@@ -1400,7 +1406,7 @@ function RecordPaymentDialog({
                 {(
                   [
                     [true, `Give ${formatLKR(over)} change`],
-                    [false, "They left it as extra"],
+                    [false, "Keep as appreciation"],
                   ] as const
                 ).map(([v, label]) => (
                   <button
