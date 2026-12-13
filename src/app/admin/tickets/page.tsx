@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NextStepButton } from "@/components/admin/next-step-button";
 import { RepairsTable, type RepairRowData, type SortKey } from "./repairs-table";
+import { devicePhotos } from "@/lib/device-photos";
 
 export const metadata: Metadata = {
   title: "Repairs",
@@ -71,6 +72,7 @@ const SCOPE_WHERE: Record<Scope, Prisma.RepairTicketWhereInput> = {
 const TICKET_SELECT = {
   id: true,
   ticketNumber: true,
+  deviceType: true,
   brand: true,
   model: true,
   issueTitle: true,
@@ -186,7 +188,7 @@ export default async function RepairsPage({
   };
   if (raw.view === "done" && !p.step) p.step = "collected";
 
-  const [tickets, counts, shop] = await Promise.all([
+  const [tickets, counts, shop, photoOf] = await Promise.all([
     prisma.repairTicket.findMany({ where: SCOPE_WHERE[p.scope], select: TICKET_SELECT }),
     Promise.all([
       prisma.repairTicket.count({ where: SCOPE_WHERE.active }),
@@ -194,6 +196,7 @@ export default async function RepairsPage({
       prisma.repairTicket.count({ where: SCOPE_WHERE.archived }),
     ]),
     getShopInfo(),
+    devicePhotos(),
   ]);
   const [activeCount, unpaidCount, archivedCount] = counts;
   const now = Date.now();
@@ -232,6 +235,8 @@ export default async function RepairsPage({
       id: t.id,
       number: t.ticketNumber,
       device: deviceName(t),
+      art: { deviceType: t.deviceType, brand: t.brand, model: t.model },
+      photo: photoOf(t),
       problem: t.issueTitle,
       customer: ownerName(t),
       phone,

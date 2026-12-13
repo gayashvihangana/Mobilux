@@ -31,6 +31,7 @@ import {
   type MonthPoint,
 } from "../overview-dashboard";
 import { ActiveRepairsBoard, type ActiveRepair } from "../active-repairs";
+import { devicePhotos } from "@/lib/device-photos";
 
 export const metadata: Metadata = {
   title: "Shop numbers",
@@ -130,6 +131,7 @@ export default async function AdminOverviewPage() {
     pickupTickets,
     activeTickets,
     attentionCount,
+    photoOf,
   ] = await Promise.all([
     prisma.repairTicket.count({ where: { status: "SUBMITTED" } }),
     prisma.repairTicket.count({
@@ -244,6 +246,7 @@ export default async function AdminOverviewPage() {
         ],
       },
     }),
+    devicePhotos(),
   ]);
 
   // ── Financials (repairs only) ──────────────────────────────────
@@ -656,6 +659,7 @@ export default async function AdminOverviewPage() {
       deviceType: t.deviceType,
       brand: t.brand,
       model: t.model,
+      photo: photoOf(t),
       issueTitle: t.issueTitle,
       status: t.status,
       customer: t.customer?.name ?? t.customerName ?? "Walk-in",

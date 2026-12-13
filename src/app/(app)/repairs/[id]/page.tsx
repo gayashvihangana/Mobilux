@@ -18,6 +18,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { discountForCount } from "@/lib/loyalty";
+import { devicePhotos } from "@/lib/device-photos";
+import { DeviceArt } from "@/components/device-art";
 import { getShopInfo } from "@/lib/settings";
 import { DEVICE_TYPES } from "@/lib/status";
 import { formatDate } from "@/lib/utils";
@@ -67,7 +69,7 @@ export default async function RepairDetailPage({
   const deviceLabel =
     DEVICE_TYPES.find((d) => d.value === ticket.deviceType)?.label ?? "Device";
 
-  const shopInfo = await getShopInfo();
+  const [shopInfo, photoOf] = await Promise.all([getShopInfo(), devicePhotos()]);
   const timelineCtx = {
     deviceName:
       [ticket.brand, ticket.model].filter(Boolean).join(" ") || deviceLabel,
@@ -106,7 +108,11 @@ export default async function RepairDetailPage({
       ) : null}
 
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+        <div className="flex min-w-0 items-center gap-4">
+          <span className="grid size-20 shrink-0 place-items-center rounded-2xl border border-primary/25 bg-primary/10">
+            <DeviceArt device={ticket} photo={photoOf(ticket)} className="h-17" body="fill-primary" />
+          </span>
+          <div className="min-w-0">
           <p className="font-mono text-sm text-muted-foreground">
             {ticket.ticketNumber} · Submitted {formatDate(ticket.createdAt)}
           </p>
@@ -115,6 +121,7 @@ export default async function RepairDetailPage({
               "Your device"}
           </h1>
           <p className="mt-1 text-muted-foreground">{ticket.issueTitle}</p>
+          </div>
         </div>
         <div className="flex flex-col items-end gap-2">
           <StatusBadge

@@ -7,7 +7,8 @@ import { StatusBadge } from "@/components/status-badge";
 import { TrackingLink } from "@/components/tracking-link";
 import { trackUrl } from "@/lib/track-qr";
 import { StatusStepper } from "@/components/status-timeline";
-import { PhoneGlyph } from "@/components/admin/phone-glyph";
+import { DeviceArt } from "@/components/device-art";
+import { devicePhotos } from "@/lib/device-photos";
 import { Button } from "@/components/ui/button";
 import { DEVICE_TYPES, isRewind, prevStatus, statusLabel } from "@/lib/status";
 import { parseReceivedItems } from "@/lib/received-items";
@@ -68,7 +69,7 @@ export default async function AdminTicketDetailPage({
 }) {
   const [{ id }, { created, edit }, user] = await Promise.all([params, searchParams, requireStaff()]);
 
-  const [ticket, customers, shop, supplierRows] = await Promise.all([
+  const [ticket, customers, shop, supplierRows, photoOf] = await Promise.all([
     prisma.repairTicket.findUnique({
       where: { id },
       include: {
@@ -87,8 +88,10 @@ export default async function AdminTicketDetailPage({
     }),
     getShopInfo(),
     prisma.supplier.findMany({ select: { id: true, name: true } }),
+    devicePhotos(),
   ]);
   if (!ticket) notFound();
+  const devicePhoto = photoOf(ticket);
   const supplierIds = Object.fromEntries(supplierRows.map((s) => [s.name.trim().toLowerCase(), s.id]));
 
   // Earlier repairs for the same person: the same account, or the same
@@ -204,13 +207,19 @@ export default async function AdminTicketDetailPage({
 
       {/* ── Header card ─────────────────────────────────────────── */}
       <section className="flex gap-6 rounded-[28px] bg-primary p-5 text-primary-foreground sm:p-6">
-        <div className="hidden size-40 shrink-0 place-items-end justify-center overflow-hidden rounded-[22px] bg-black/15 sm:grid">
-          <PhoneGlyph
-            className="-mb-6 h-36"
+        <Link
+          href={`/admin/phone-pictures?q=${encodeURIComponent(ticket.model ?? ticket.brand ?? "")}`}
+          title={devicePhoto ? "Change the picture of this model" : "Add a photo of this model"}
+          className="hidden size-40 shrink-0 place-items-end justify-center overflow-hidden rounded-[22px] bg-black/15 transition-colors hover:bg-black/25 sm:grid"
+        >
+          <DeviceArt
+            device={ticket}
+            photo={devicePhoto}
+            className="-mb-8 h-44"
             body="fill-ink"
             screen="fill-primary-foreground"
           />
-        </div>
+        </Link>
         <div className="flex min-w-0 flex-1 flex-col justify-center gap-1.5">
           <p className="text-sm font-semibold text-primary-foreground/85">
             {ticket.ticketNumber} · received {formatDate(ticket.createdAt)}
@@ -456,6 +465,9 @@ export default async function AdminTicketDetailPage({
         <div className="min-w-0 lg:col-span-2">
           <RepairDetails
             deviceType={ticket.deviceType}
+            brand={ticket.brand}
+            model={ticket.model}
+            photo={devicePhoto}
             deviceLabel={deviceLabel}
             deviceName={deviceName}
             ticketNumber={ticket.ticketNumber}

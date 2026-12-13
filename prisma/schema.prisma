@@ -426,3 +426,17 @@ model SupplierOffer {
   @@index([supplierId])
   @@index([part])
 }
+
+// The shop's own front-view photo of one device model, shown wherever a repair
+// of that model appears in place of the drawing. One photo per model, found by
+// `key`: the brand and model in lower case with spaces squashed, e.g.
+// "apple|iphone 13 pro" (see lib/device-photos).
+model DevicePhoto {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  brand     String
+  model     String
+  url       String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}

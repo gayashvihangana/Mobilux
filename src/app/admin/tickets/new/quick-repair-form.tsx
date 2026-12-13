@@ -2,16 +2,14 @@
 
 import { useActionState, useRef, useState } from "react";
 import { ChevronDown, Loader2, TriangleAlert } from "lucide-react";
-import type { TicketStatus } from "@prisma/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { FieldError } from "@/components/forms/field-error";
 import { FormAutosave } from "@/components/forms/form-autosave";
-import { PartsEditor } from "@/components/forms/parts-editor";
 import { adminCreateTicket } from "@/lib/actions/tickets";
-import { DEVICE_TYPES, STATUS_PIPELINE, statusLabel } from "@/lib/status";
+import { DEVICE_TYPES } from "@/lib/status";
 import { cn } from "@/lib/utils";
 import { DeviceFields } from "@/components/forms/device-fields";
 import { CustomerFields } from "@/components/forms/customer-fields";
@@ -25,11 +23,6 @@ const SHOWN_FIELDS = new Set([
   "receivedAt",
 ]);
 
-// Steps a repair can be entered at. Online-request steps (Submitted,
-// Confirmed) are for repairs booked on the website, not ones in the shop.
-const STEPS = STATUS_PIPELINE.filter((s) => s !== "SUBMITTED" && s !== "CONFIRMED");
-const DONE: TicketStatus[] = ["COMPLETED", "READY_FOR_PICKUP", "PICKED_UP"];
-
 /** Today and yesterday in Colombo, as YYYY-MM-DD. */
 function colomboDay(offsetDays = 0) {
   const d = new Date(Date.now() + offsetDays * 86_400_000);
@@ -42,9 +35,8 @@ function colomboDay(offsetDays = 0) {
 }
 
 // Booking a device in: who, what it is, what is wrong and the day it came
-// in (today, or earlier when it is entered late). "More details" holds the
-// step and, for a repair that is already finished, the finished date, price,
-// payment, parts and notes, so an old repair is entered with the same form.
+// in (today, or earlier when it is entered late), with optional problem
+// details. Parts, notes and the rest are added on the repair's own page.
 // `compact` is the short version on the Today screen.
 export function QuickRepairForm({
   compact = false,
@@ -54,7 +46,7 @@ export function QuickRepairForm({
   compact?: boolean;
   /** One-tap problems, from Settings > Repairs. */
   problems?: string[];
-  /** Start with More details open (old "Add a past repair" links). */
+  /** Start with the Problem details box open. */
   openDetails?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(adminCreateTicket, null);
@@ -68,9 +60,7 @@ export function QuickRepairForm({
   const [deviceType, setDeviceType] = useState("PHONE");
   const [received, setReceived] = useState(today);
   const [picking, setPicking] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(openDetails);
-  const [status, setStatus] = useState<TicketStatus>("RECEIVED");
-  const finished = DONE.includes(status);
+  const [detailsOpen, setDetailsOpen] = useState(openDetails);
 
   // The save action validates the full schema. An error on a field this form
   // does not show would otherwise fail the save without a word.
@@ -94,7 +84,7 @@ export function QuickRepairForm({
         signal={state}
       />
       <input type="hidden" name="deviceType" value={compact ? "PHONE" : deviceType} />
-      <input type="hidden" name="status" value={compact ? "RECEIVED" : status} />
+      <input type="hidden" name="status" value="RECEIVED" />
       <input type="hidden" name="receivedAt" value={compact ? "" : received} />
 
       {message ? (
@@ -194,6 +184,25 @@ export function QuickRepairForm({
           placeholder={compact ? "Problem" : "e.g. No power after water damage"}
         />
         <FieldError errors={state?.fieldErrors?.issueTitle} />
+        {compact ? null : detailsOpen ? (
+          <Textarea
+            id={id("issueDescription")}
+            name="issueDescription"
+            rows={3}
+            aria-label="Problem details"
+            placeholder="Problem details (optional)"
+            className="resize-none"
+            autoFocus={!openDetails}
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setDetailsOpen(true)}
+            className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
+          >
+            Problem details (optional) <ChevronDown className="size-4" />
+          </button>
+        )}
         {compact || problems.length === 0 ? null : (
           <div className="flex flex-wrap gap-2">
             {problems.map((problem) => (
@@ -280,131 +289,6 @@ export function QuickRepairForm({
               </div>
               <FieldError errors={state?.fieldErrors?.receivedAt} />
             </fieldset>
-          </div>
-
-          {/* More details: step, and everything for a finished repair */}
-          <div className="rounded-2xl bg-secondary/50">
-            <button
-              type="button"
-              aria-expanded={moreOpen}
-              onClick={() => setMoreOpen((o) => !o)}
-              className="flex min-h-12 w-full items-center justify-between gap-3 px-4 text-left"
-            >
-              <span>
-                <span className="font-bold">More details</span>
-                <span className="block text-xs text-muted-foreground">
-                  {moreOpen
-                    ? "Step, notes and parts. For a finished repair, its price and payment."
-                    : status === "RECEIVED"
-                      ? "Step: Received. Open to add notes, parts or an already finished repair."
-                      : `Step: ${statusLabel(status)}`}
-                </span>
-              </span>
-              <ChevronDown className={cn("size-5 shrink-0 transition-transform", moreOpen && "rotate-180")} />
-            </button>
-
-            {moreOpen ? (
-              <div className="space-y-5 px-4 pb-5">
-                <div className="grid gap-5 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label htmlFor={id("status")}>Step</Label>
-                    <select
-                      id={id("status")}
-                      value={status}
-                      onChange={(e) => setStatus(e.target.value as TicketStatus)}
-                      className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-semibold"
-                    >
-                      {STEPS.map((s) => (
-                        <option key={s} value={s}>
-                          {statusLabel(s)}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  {finished ? (
-                    <div className="space-y-1.5">
-                      <Label htmlFor={id("completedAt")}>Finished on</Label>
-                      <Input
-                        id={id("completedAt")}
-                        name="completedAt"
-                        type="date"
-                        min={received}
-                        max={today}
-                        defaultValue={received}
-                      />
-                    </div>
-                  ) : null}
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor={id("issueDescription")}>
-                    Problem details <span className="text-muted-foreground">(optional)</span>
-                  </Label>
-                  <Textarea id={id("issueDescription")} name="issueDescription" rows={2} className="resize-none" />
-                </div>
-
-                {finished ? (
-                  <>
-                    <div className="space-y-1.5">
-                      <Label htmlFor={id("solution")}>
-                        Work done <span className="text-muted-foreground">(optional)</span>
-                      </Label>
-                      <Textarea
-                        id={id("solution")}
-                        name="solution"
-                        rows={2}
-                        placeholder="e.g. Display replaced"
-                        className="resize-none"
-                      />
-                    </div>
-                    <div className="grid gap-5 sm:grid-cols-3">
-                      <div className="space-y-1.5">
-                        <Label htmlFor={id("finalCost")}>Final price (LKR)</Label>
-                        <Input id={id("finalCost")} name="finalCost" type="number" min="0" step="0.01" />
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor={id("paidAmount")}>Customer paid (LKR)</Label>
-                        <Input id={id("paidAmount")} name="paidAmount" type="number" min="0" step="0.01" />
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor={id("duration")}>
-                          Time taken <span className="text-muted-foreground">(optional)</span>
-                        </Label>
-                        <Input id={id("duration")} name="duration" placeholder="e.g. 2 hours" />
-                      </div>
-                    </div>
-                  </>
-                ) : null}
-
-                <div className="space-y-2">
-                  <p className="text-sm font-medium">
-                    Parts <span className="font-normal text-muted-foreground">(shop only, never shown to customers)</span>
-                  </p>
-                  <PartsEditor initial={[]} />
-                </div>
-
-                <div className="grid gap-5 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label htmlFor={id("adminNotes")}>
-                      Private notes <span className="text-muted-foreground">(optional)</span>
-                    </Label>
-                    <Textarea
-                      id={id("adminNotes")}
-                      name="adminNotes"
-                      rows={2}
-                      placeholder="Anything worth remembering"
-                      className="resize-none"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor={id("forgottenParts")}>
-                      Left behind <span className="text-muted-foreground">(optional)</span>
-                    </Label>
-                    <Input id={id("forgottenParts")} name="forgottenParts" placeholder="e.g. 3 screws" />
-                  </div>
-                </div>
-              </div>
-            ) : null}
           </div>
         </>
       )}

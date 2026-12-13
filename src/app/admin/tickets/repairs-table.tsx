@@ -12,7 +12,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { PhoneGlyph } from "@/components/admin/phone-glyph";
+import { DeviceArt } from "@/components/device-art";
+import type { DeviceRef } from "@/lib/device-art";
 import { NextStepButton } from "@/components/admin/next-step-button";
 import { setTicketsArchived } from "@/lib/actions/tickets";
 import { cn } from "@/lib/utils";
@@ -22,6 +23,10 @@ export type RepairRowData = {
   id: string;
   number: string;
   device: string;
+  /** What the device is, for its picture. */
+  art: DeviceRef;
+  /** The shop's photo of this model, if it has one. */
+  photo: string | null;
   problem: string;
   customer: string;
   phone: string | null;
@@ -123,7 +128,7 @@ function RepairCard({ r, showNext }: { r: RepairRowData; showNext: boolean }) {
     <li className={cn("relative rounded-[1.25rem] bg-card p-3 transition-colors hover:bg-accent/50", GRID)}>
       {/* Picture */}
       <span className={cn("hidden size-12 place-items-center rounded-xl md:grid", t.bg)}>
-        <PhoneGlyph className="h-8" screen={t.screen} />
+        <DeviceArt device={r.art} photo={r.photo} className="h-10" screen={t.screen} />
       </span>
 
       {/* Repair: device, problem, number. The name opens the repair; the

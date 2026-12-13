@@ -2,14 +2,10 @@ import Link from "next/link";
 import type { DeviceType, TicketStatus } from "@prisma/client";
 import {
   ArrowRight,
-  Laptop,
   Plus,
-  Smartphone,
   Sparkles,
-  Tablet,
   TriangleAlert,
   UserRound,
-  Watch,
   Wrench,
 } from "lucide-react";
 import {
@@ -19,14 +15,7 @@ import {
   statusRank,
 } from "@/lib/status";
 import { cn, formatLKR } from "@/lib/utils";
-
-const DEVICE_ICONS: Record<DeviceType, typeof Smartphone> = {
-  PHONE: Smartphone,
-  TABLET: Tablet,
-  LAPTOP: Laptop,
-  SMARTWATCH: Watch,
-  OTHER: Wrench,
-};
+import { DeviceArt } from "@/components/device-art";
 
 // The bench: everything accepted but not yet finished. Ordered oldest-first by
 // the page so the repair that has waited longest sits at the front.
@@ -36,6 +25,8 @@ export type ActiveRepair = {
   deviceType: DeviceType;
   brand: string | null;
   model: string | null;
+  /** The shop's photo of this model, if it has one. */
+  photo: string | null;
   issueTitle: string;
   status: TicketStatus;
   customer: string;
@@ -126,7 +117,6 @@ function PipelineTrack({
 }
 
 function RepairCard({ repair, index }: { repair: ActiveRepair; index: number }) {
-  const Icon = DEVICE_ICONS[repair.deviceType];
   const idle = daysSince(repair.updatedAt);
   const age = daysSince(repair.createdAt);
   const accent = accentOf(repair, idle);
@@ -163,7 +153,7 @@ function RepairCard({ repair, index }: { repair: ActiveRepair; index: number }) 
             tone.bg,
           )}
         >
-          <Icon className={cn("size-5", tone.text)} />
+          <DeviceArt device={repair} photo={repair.photo} className={cn("h-8", tone.text)} body="fill-current" />
         </span>
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold transition-colors group-hover:text-primary">
