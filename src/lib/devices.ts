@@ -168,3 +168,15 @@ export function mergeDevices(
   }
   return out;
 }
+
+/**
+ * The lookup key for a brand and model: lower case, spaces squashed, and the
+ * brand dropped from the front of the model, so "Samsung" + "Galaxy A12" and
+ * "samsung" + "Samsung Galaxy A12" find the same photo.
+ */
+export function devicePhotoKey(brand: string | null, model: string | null): string {
+  const b = normaliseDevice(brand ?? "");
+  let m = normaliseDevice(model ?? "");
+  if (b && m.startsWith(`${b} `)) m = m.slice(b.length + 1);
+  return `${b}|${m}`;
+}

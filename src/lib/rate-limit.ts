@@ -106,6 +106,14 @@ export const POLICY = {
   resetSubmit: { max: 15, windowMs: 15 * 60_000 },
   /** Unblock requests, which notify every admin. */
   unblock: { max: 3, windowMs: 60 * 60_000 },
+  /**
+   * Repair requests sent from the home page without an account. Each one
+   * notifies every admin, so a script must not be able to flood the shop;
+   * a family sending in three phones is still fine.
+   */
+  repairRequest: DEMO_MODE
+    ? { max: 60, windowMs: 60 * 60_000 }
+    : { max: 6, windowMs: 60 * 60_000 },
   /** Public tracker lookups — generous for a person, useless for a scraper. */
   track: { max: 20, windowMs: 60_000 },
 } as const;
