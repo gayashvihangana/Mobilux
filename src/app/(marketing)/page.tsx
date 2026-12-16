@@ -134,15 +134,9 @@ export default async function HomePage() {
         {stories.length > 0 || workPhotos.length > 0 || reviewPhotos.length > 0 || shop.facebookUrl ? (
           <section id="our-work" aria-labelledby="our-work-title" className="scroll-mt-24 space-y-5 pt-6 sm:pt-10">
             <div className="flex flex-wrap items-end justify-between gap-4 px-1">
-              <div>
-                <p className="text-sm font-bold tracking-wide text-primary uppercase">Fresh from our bench</p>
-                <h2 id="our-work-title" className="mt-1 font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
-                  Phones we&apos;ve brought back
-                </h2>
-                <p className="mt-1 text-base text-muted-foreground">
-                  Real repairs from our shop{town ? ` in ${town}` : ""}. Tap one to see the photos.
-                </p>
-              </div>
+              <h2 id="our-work-title" className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
+                Phones we&apos;ve brought back
+              </h2>
               {shop.facebookUrl ? <FacebookButton href={shop.facebookUrl} className="bg-card" /> : null}
             </div>
             {stories.length > 0 ? <RepairStories stories={stories} /> : null}
