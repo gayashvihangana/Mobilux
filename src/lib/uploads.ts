@@ -21,6 +21,14 @@ const ALLOWED_TYPES: Record<string, string> = {
 // storage is the only option there, so say so plainly instead of crashing.
 const IS_SERVERLESS = !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
 
+// Vercel names the token after the store's connection: BLOB_READ_WRITE_TOKEN
+// by default, or <PREFIX>_READ_WRITE_TOKEN when a prefix was set because the
+// project already had a store. The shop's store was connected as PHOTOS.
+// Vercel hides these values, so they can't simply be copied across.
+function blobToken(): string | undefined {
+  return process.env.BLOB_READ_WRITE_TOKEN || process.env.PHOTOS_READ_WRITE_TOKEN || undefined;
+}
+
 const STORAGE_NOT_CONFIGURED =
   "File uploads aren't set up on this deployment yet. Connect a Vercel Blob store and set BLOB_READ_WRITE_TOKEN, then redeploy.";
 
@@ -54,7 +62,7 @@ export async function saveUploads(
     };
   }
 
-  const token = process.env.BLOB_READ_WRITE_TOKEN;
+  const token = blobToken();
 
   if (token) {
     try {

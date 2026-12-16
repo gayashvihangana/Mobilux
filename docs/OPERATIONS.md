@@ -68,7 +68,7 @@ error, just wrong. Read in `src/lib/config.ts`.
 | Variable | Effect if unset |
 |---|---|
 | `NEXT_PUBLIC_APP_URL` | Vercel's project domain is used. Set it for a custom domain — **bill QR codes are built from this**, so a wrong value sends customers to somebody else's tracker. |
-| `BLOB_READ_WRITE_TOKEN` | Uploads fall back to local disk, which does not survive a deploy. Set it in production. |
+| `BLOB_READ_WRITE_TOKEN` (or `PHOTOS_READ_WRITE_TOKEN`) | Uploads fall back to local disk, which does not survive a deploy. Set it in production. A store connected with the prefix `PHOTOS` sets the second name; either works. |
 | `GMAIL_USER` + `GMAIL_APP_PASSWORD` | Email goes out from this Gmail account (about 500 a day) — the way to send without a domain of your own. The password is a Google App password, not the account's own. Wins over Resend when both are set. |
 | `RESEND_API_KEY` | With no Gmail settings either, email silently no-ops. In-app notifications still work. |
 | `EMAIL_FROM` | Resend only: sender shown to customers. Domain must be verified in Resend — a free `*.vercel.app` address can't be. |
