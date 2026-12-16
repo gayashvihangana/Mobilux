@@ -7,7 +7,7 @@ import { FacebookIcon } from "@/components/shop-photos";
 // The landing-page anchors only work for signed-out visitors — anyone with a
 // session is redirected off "/" — so the footer swaps to their own links.
 const guestLinks = [
-  { href: "/#services", label: "Services" },
+  { href: "/#get-a-price", label: "Get a price" },
   { href: "/track", label: "Track repair" },
   { href: "/shop", label: "Shop" },
   { href: "/#find-us", label: "Find us" },

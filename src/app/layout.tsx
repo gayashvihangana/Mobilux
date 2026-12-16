@@ -26,9 +26,16 @@ const newsreader = Newsreader({
 export async function generateMetadata(): Promise<Metadata> {
   const shop = await getShopInfo();
   const city = shop.address;
+  // The town is the last part of the address ("…, Depanama, Pannipitiya").
+  const town =
+    city
+      .split(",")
+      .map((p) => p.trim())
+      .filter((p) => p && !/^sri lanka$/i.test(p))
+      .pop() ?? "";
 
   const title = `${shop.name} — Phone Repair & Accessories${
-    city ? ` in ${city.split(",")[0]}` : ""
+    town ? ` in ${town}` : ""
   }`;
   const description = `Phone repair you can watch happen — submit repairs online, track live status, pay securely in LKR, and shop hand-checked accessories${
     city ? ` in ${city}` : ""
