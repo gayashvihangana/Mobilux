@@ -75,9 +75,9 @@ export async function TestimonialsSection() {
     }),
   ]);
 
-  // Fewer than three approved reviews (or the section switched off in
-  // admin): skip it. One or two reviews read as thin, or as the owner's own.
-  if (!visible || testimonials.length < 3) return null;
+  // Switched off in admin, or nothing approved yet: skip it. Otherwise it
+  // shows from the first approved review, so publishing one plainly works.
+  if (!visible || testimonials.length === 0) return null;
 
   const average = averageRating(testimonials.map((t) => t.rating));
   const shown = testimonials.slice(0, 6);
@@ -94,7 +94,7 @@ export async function TestimonialsSection() {
               <StarRating rating={average} size="lg" />
               <p className="text-sm text-muted-foreground">
                 <span className="font-bold text-foreground">{average.toFixed(1)}</span>{" "}
-                from {testimonials.length} reviews
+                from {testimonials.length} review{testimonials.length === 1 ? "" : "s"}
               </p>
             </div>
           </div>
