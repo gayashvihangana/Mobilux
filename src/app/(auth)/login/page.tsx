@@ -7,6 +7,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { SavingRepairNote } from "@/components/saving-repair-note";
 import { LoginForm } from "./login-form";
 
 export const metadata: Metadata = {
@@ -16,9 +17,9 @@ export const metadata: Metadata = {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ callbackUrl?: string; reset?: string }>;
+  searchParams: Promise<{ callbackUrl?: string; reset?: string; save?: string }>;
 }) {
-  const { callbackUrl, reset } = await searchParams;
+  const { callbackUrl, reset, save } = await searchParams;
 
   return (
     <Card className="glass border-border/60 shadow-2xl shadow-primary/5">
@@ -35,7 +36,8 @@ export default async function LoginPage({
             Password reset — log in with your new password.
           </div>
         ) : null}
-        <LoginForm callbackUrl={callbackUrl} />
+        {save ? <SavingRepairNote token={save} /> : null}
+        <LoginForm callbackUrl={save ? `/track/${save}` : callbackUrl} save={save} />
       </CardContent>
     </Card>
   );

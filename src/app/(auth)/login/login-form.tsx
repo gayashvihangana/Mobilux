@@ -12,7 +12,14 @@ import { DemoLoginButtons } from "@/components/demo-login-buttons";
 import { login, requestUnblock } from "@/lib/actions/auth";
 import { DEMO_MODE } from "@/lib/config";
 
-export function LoginForm({ callbackUrl }: { callbackUrl?: string }) {
+export function LoginForm({
+  callbackUrl,
+  save,
+}: {
+  callbackUrl?: string;
+  /** A repair's tracking token, to save to the account on sign-in. */
+  save?: string;
+}) {
   const [state, formAction, pending] = useActionState(login, null);
   const [requesting, startRequest] = useTransition();
   const [requested, setRequested] = useState(false);
@@ -61,6 +68,7 @@ export function LoginForm({ callbackUrl }: { callbackUrl?: string }) {
       {callbackUrl ? (
         <input type="hidden" name="callbackUrl" value={callbackUrl} />
       ) : null}
+      {save ? <input type="hidden" name="save" value={save} /> : null}
       {state?.blocked ? (
         <div className="space-y-3 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3.5 text-sm text-destructive">
           <div className="flex items-start gap-2.5">
@@ -133,7 +141,7 @@ export function LoginForm({ callbackUrl }: { callbackUrl?: string }) {
         <p className="text-center text-sm text-muted-foreground">
           Don&apos;t have an account?{" "}
           <Link
-            href="/register"
+            href={save ? `/register?save=${encodeURIComponent(save)}` : "/register"}
             className="font-medium text-primary hover:underline"
           >
             Sign up

@@ -21,7 +21,17 @@ const DEVICE_LABEL: Record<string, string> = {
 // ticket-number lookup. Everything it renders comes from lib/track's
 // deliberately narrow select, and the timeline runs in `publicView` so the
 // shop's internal notes and handover photos stay out of it.
-export async function TrackResult({ ticket }: { ticket: PublicTicket }) {
+export async function TrackResult({
+  ticket,
+  signInHref = "/login",
+  hideSignIn = false,
+}: {
+  ticket: PublicTicket;
+  /** Where "Sign in" goes; the tracking page sends it on to save the repair. */
+  signInHref?: string;
+  /** The page already offers an account (the tracking page's save card). */
+  hideSignIn?: boolean;
+}) {
   const deviceName =
     [ticket.brand, ticket.model].filter(Boolean).join(" ") ||
     DEVICE_LABEL[ticket.deviceType];
@@ -92,7 +102,7 @@ export async function TrackResult({ ticket }: { ticket: PublicTicket }) {
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             <Button asChild size="sm">
-              <Link href="/login">Sign in to decide</Link>
+              <Link href={signInHref}>Sign in to decide</Link>
             </Button>
             {issueHref ? (
               <Button asChild variant="outline" size="sm">
@@ -122,9 +132,11 @@ export async function TrackResult({ ticket }: { ticket: PublicTicket }) {
             publicView
           />
         </div>
-        <p className="mt-5 border-t border-border pt-4 text-xs text-muted-foreground">
-          Sign in to see the full notes from our technicians and photos.
-        </p>
+        {hideSignIn ? null : (
+          <p className="mt-5 border-t border-border pt-4 text-xs text-muted-foreground">
+            Sign in to see the full notes from our technicians and photos.
+          </p>
+        )}
       </div>
 
       <div className="flex flex-col items-center justify-between gap-4 rounded-2xl border border-border bg-card p-6 sm:flex-row">
@@ -143,9 +155,11 @@ export async function TrackResult({ ticket }: { ticket: PublicTicket }) {
               </a>
             </Button>
           ) : null}
-          <Button asChild size="sm">
-            <Link href="/login">Sign in for full details</Link>
-          </Button>
+          {hideSignIn ? null : (
+            <Button asChild size="sm">
+              <Link href={signInHref}>Sign in for full details</Link>
+            </Button>
+          )}
         </div>
       </div>
     </div>

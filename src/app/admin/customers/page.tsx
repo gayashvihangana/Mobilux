@@ -18,7 +18,11 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { BlockToggle, CustomerDialog } from "./customer-forms";
+import { PastRepairsDialog, type PastRepair } from "./past-repairs-dialog";
 import { requirePermission } from "@/lib/auth-guard";
+import { phoneKey, unlinkedRepairsByPhone } from "@/lib/repair-claim";
+import { statusLabel } from "@/lib/status";
+import { formatDate } from "@/lib/utils";
 
 export const metadata: Metadata = {
   title: "Customers",
@@ -60,6 +64,21 @@ export default async function AdminCustomersPage() {
     },
   });
 
+  // Repairs from before they had an account, found by phone number.
+  const unlinked = await unlinkedRepairsByPhone(customers.map((c) => c.phone));
+  const pastRepairsOf = (phone: string | null): PastRepair[] => {
+    const key = phoneKey(phone);
+    return (key ? (unlinked.get(key) ?? []) : []).map((r) => ({
+      id: r.id,
+      ticketNumber: r.ticketNumber,
+      device: [r.brand, r.model].filter(Boolean).join(" ") || "Device",
+      issueTitle: r.issueTitle,
+      status: statusLabel(r.status),
+      nameOnRepair: r.customerName,
+      date: formatDate(r.createdAt),
+    }));
+  };
+
   const now = Date.now();
   const rows = customers.map((c) => {
     const repairs = c.tickets.length;
@@ -76,6 +95,7 @@ export default async function AdminCustomersPage() {
       blocked: c.blocked,
       unblockRequested: c.unblockRequested,
       repairs,
+      pastRepairs: pastRepairsOf(c.phone),
       cancellations,
       online: lastLoginMs !== null && now - lastLoginMs < ONLINE_MS,
       activeThisWeek: lastLoginMs !== null && now - lastLoginMs < WEEK_MS,
@@ -223,7 +243,15 @@ export default async function AdminCustomersPage() {
                     {row.phone ?? "—"}
                   </TableCell>
                   <TableCell className="text-center font-medium">
-                    {row.repairs}
+                    <div className="flex flex-col items-center gap-1.5">
+                      {row.repairs}
+                      {row.pastRepairs.length > 0 && row.phone ? (
+                        <PastRepairsDialog
+                          customer={{ id: row.id, name: row.name, phone: row.phone }}
+                          repairs={row.pastRepairs}
+                        />
+                      ) : null}
+                    </div>
                   </TableCell>
                   <TableCell className="text-center">
                     {row.cancellations > 0 ? (

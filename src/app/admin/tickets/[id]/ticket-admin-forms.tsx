@@ -1227,13 +1227,16 @@ function FieldMessage({ errors }: { errors?: string[] }) {
 export function LinkCustomerForm({
   ticketId,
   currentCustomerId,
+  suggestedCustomerId = null,
   customers,
 }: {
   ticketId: string;
   currentCustomerId: string | null;
+  /** An account with the same phone number, picked to start with. */
+  suggestedCustomerId?: string | null;
   customers: { id: string; name: string; email: string }[];
 }) {
-  const [selected, setSelected] = useState(currentCustomerId ?? "none");
+  const [selected, setSelected] = useState(currentCustomerId ?? suggestedCustomerId ?? "none");
   const [state, formAction, pending] = useActionState(linkTicketCustomer, null);
   useSuccessToast(
     state,

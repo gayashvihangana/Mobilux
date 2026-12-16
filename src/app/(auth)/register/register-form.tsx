@@ -10,12 +10,18 @@ import { FieldError } from "@/components/forms/field-error";
 import { FormAutosave } from "@/components/forms/form-autosave";
 import { register } from "@/lib/actions/auth";
 
-export function RegisterForm() {
+export function RegisterForm({ save }: { save?: string }) {
   const [state, formAction, pending] = useActionState(register, null);
 
   return (
     <form action={formAction} className="space-y-5">
       <FormAutosave storageKey="register" signal={state} />
+      {save ? (
+        <>
+          <input type="hidden" name="save" value={save} />
+          <input type="hidden" name="callbackUrl" value={`/track/${save}`} />
+        </>
+      ) : null}
       {state?.error ? (
         <div className="flex items-center gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
           <TriangleAlert className="size-4 shrink-0" />
@@ -80,7 +86,10 @@ export function RegisterForm() {
       </Button>
       <p className="text-center text-sm text-muted-foreground">
         Already have an account?{" "}
-        <Link href="/login" className="font-medium text-primary hover:underline">
+        <Link
+          href={save ? `/login?save=${encodeURIComponent(save)}` : "/login"}
+          className="font-medium text-primary hover:underline"
+        >
           Sign in
         </Link>
       </p>
