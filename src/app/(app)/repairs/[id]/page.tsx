@@ -35,12 +35,12 @@ export default async function RepairDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ created?: string }>;
+  searchParams: Promise<{ created?: string; saved?: string }>;
 }) {
   const session = await auth();
   if (!session?.user) redirect("/login");
 
-  const [{ id }, { created }] = await Promise.all([params, searchParams]);
+  const [{ id }, { created, saved }] = await Promise.all([params, searchParams]);
 
   const ticket = await prisma.repairTicket.findUnique({
     where: { id },
@@ -104,6 +104,13 @@ export default async function RepairDetailPage({
           <CheckCircle2 className="size-4 shrink-0" />
           Repair request submitted! We&apos;ll start the diagnosis shortly — you
           can follow every step right here.
+        </div>
+      ) : null}
+      {saved ? (
+        <div className="flex items-center gap-2.5 rounded-xl border border-success/30 bg-success/10 px-4 py-3 text-sm text-success">
+          <CheckCircle2 className="size-4 shrink-0" />
+          Saved to your account. You&apos;ll find this repair under My repairs
+          from now on.
         </div>
       ) : null}
 

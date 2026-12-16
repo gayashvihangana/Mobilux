@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Mail, MessageCircle, Pencil, Phone, Send, X } from "lucide-react";
+import { ArrowLeft, Link2, Mail, MessageCircle, Pencil, Phone, Send, X } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { StatusBadge } from "@/components/status-badge";
 import { TrackingLink } from "@/components/tracking-link";
@@ -19,6 +19,7 @@ import { telHref, whatsappHref } from "@/lib/phone";
 import { fillMessage, getShopInfo } from "@/lib/settings";
 import { cn, formatDate, formatLKR } from "@/lib/utils";
 import { requireStaff } from "@/lib/auth-guard";
+import { phoneKey } from "@/lib/repair-claim";
 import { can } from "@/lib/permissions";
 import { EditableStatusHistory } from "./editable-status-history";
 import { RepairDetails, type WarrantyLine } from "./repair-details";
@@ -83,7 +84,7 @@ export default async function AdminTicketDetailPage({
     }),
     prisma.user.findMany({
       where: { role: "CUSTOMER" },
-      select: { id: true, name: true, email: true },
+      select: { id: true, name: true, email: true, phone: true },
       orderBy: { name: "asc" },
     }),
     getShopInfo(),
@@ -120,6 +121,20 @@ export default async function AdminTicketDetailPage({
   const phone = ticket.customerPhone || ticket.customer?.phone || null;
   const link = trackUrl(ticket.trackToken);
   const firstName = ownerName.split(/\s+/)[0];
+  // A repair sent without an account, whose phone number is on a customer's
+  // account: probably theirs. Only suggested: phone numbers aren't verified,
+  // so a person decides.
+  const repairPhoneKey = ticket.customerId ? null : phoneKey(ticket.customerPhone);
+  const suggestedAccount = repairPhoneKey
+    ? (customers.find((c) => phoneKey(c.phone) === repairPhoneKey) ?? null)
+    : null;
+  const linkMessage = fillMessage(shop.msgLink, {
+    name: firstName,
+    device: deviceName,
+    ticket: ticket.ticketNumber,
+    link,
+    shop: shop.name,
+  });
 
   // Quick-insert chips for the bill-notes editor: the diagnosis and
   // cancellation notes first (the two most-wanted), then any other note
@@ -352,6 +367,38 @@ export default async function AdminTicketDetailPage({
         </section>
       ) : null}
 
+      {/* Accepted, not yet in the shop: the moment to hand over the link, so
+          the customer can follow it (and save it to an account) without
+          calling. Stays until the device is marked received. */}
+      {ticket.status === "CONFIRMED" ? (
+        <section className="rounded-3xl bg-success/10 p-5 sm:p-6">
+          <h2 className="font-display text-lg font-extrabold">Accepted. Send their tracking link</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {ticket.customer
+              ? `It's on ${ticket.customer.name}'s account too, but the link opens it straight away.`
+              : "They have no account, so this link is how they follow the repair. The page also lets them save it to an account."}
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {phone && whatsappHref(phone) ? (
+              <Button asChild>
+                <a
+                  href={whatsappHref(phone, linkMessage) ?? undefined}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <MessageCircle /> Send link on WhatsApp
+                </a>
+              </Button>
+            ) : (
+              <p className="text-sm font-semibold text-warning">
+                No phone number on this repair. Add one under Customer to send it.
+              </p>
+            )}
+          </div>
+          <TrackingLink url={link} ticketNumber={ticket.ticketNumber} className="mt-4 bg-card" />
+        </section>
+      ) : null}
+
       {/* Highlighted straight after booking a repair in: handing this link
           over is the last step of taking in a walk-in device. */}
       {created ? (
@@ -396,16 +443,16 @@ export default async function AdminTicketDetailPage({
               <Mail className="size-4" /> {ticket.customer.email}
             </a>
           ) : null}
-          <ContactButtons
-            phone={phone}
-            message={fillMessage(shop.msgLink, {
-              name: firstName,
-              device: deviceName,
-              ticket: ticket.ticketNumber,
-              link,
-              shop: shop.name,
-            })}
-          />
+          {suggestedAccount ? (
+            <a
+              href="#account"
+              className="mt-2 flex items-center gap-2 rounded-xl bg-primary/10 px-3 py-2 text-sm font-semibold text-primary"
+            >
+              <Link2 className="size-4 shrink-0" />
+              {suggestedAccount.name} has an account with this phone number. Link it?
+            </a>
+          ) : null}
+          <ContactButtons phone={phone} message={linkMessage} />
         </section>
 
         <section className="min-w-0 rounded-3xl bg-card p-5 sm:p-6">
@@ -556,16 +603,19 @@ export default async function AdminTicketDetailPage({
             </section>
           ) : null}
 
-          <section className="min-w-0 rounded-3xl bg-card p-5 sm:p-6">
+          <section id="account" className="min-w-0 scroll-mt-20 rounded-3xl bg-card p-5 sm:p-6">
             <h2 className="font-display text-lg font-extrabold">Customer account</h2>
             <p className="mt-1 mb-3 text-sm text-muted-foreground">
               {ticket.customer
                 ? "This repair is linked to the account above."
-                : "Link this repair to a customer who has an account."}
+                : suggestedAccount
+                  ? `${suggestedAccount.name}'s account has the same phone number, so it's picked below. Check it's the same person, then link.`
+                  : "Link this repair to a customer who has an account. They'll see it under My repairs."}
             </p>
             <LinkCustomerForm
               ticketId={ticket.id}
               currentCustomerId={ticket.customer?.id ?? null}
+              suggestedCustomerId={suggestedAccount?.id ?? null}
               customers={customers}
             />
           </section>

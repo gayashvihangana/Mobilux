@@ -8,6 +8,7 @@ import { homePathFor, isShopStaff } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { limitByIp, limitByKey, waitMessage } from "@/lib/rate-limit";
 import { DEMO_MODE } from "@/lib/config";
+import { claimRepairByToken } from "@/lib/repair-claim";
 
 export type AuthFormState = {
   error?: string;
@@ -30,6 +31,28 @@ const registerSchema = z.object({
     .or(z.literal("")),
   password: z.string().min(8, "Password must be at least 8 characters"),
 });
+
+// Signing in or up from a repair's tracking page ("Save this repair to your
+// account") carries the page's token along. Once the account is known to be a
+// customer's, the repair is saved to it and they land on its full page.
+// Anything else — no token, a shop account, a repair already on another
+// account — falls back to wherever they were going anyway.
+async function saveRepairAfterAuth(
+  account: { id: string; role: string },
+  formData: FormData,
+): Promise<string | null> {
+  const token = formData.get("save");
+  if (typeof token !== "string" || !token || account.role !== "CUSTOMER") return null;
+  const result = await claimRepairByToken(account.id, token);
+  return result.ok ? `/repairs/${result.ticketId}?saved=1` : null;
+}
+
+/** A same-site path only: "/x" yes, "//evil.example" or "https://…" no. */
+function safePath(value: FormDataEntryValue | null): string | null {
+  return typeof value === "string" && value.startsWith("/") && !value.startsWith("//")
+    ? value
+    : null;
+}
 
 export async function register(
   _prev: AuthFormState,
@@ -73,19 +96,21 @@ export async function register(
   }
 
   const passwordHash = await bcrypt.hash(password, 12);
-  await prisma.user.create({
+  const created = await prisma.user.create({
     data: {
       name,
       email: normalizedEmail,
       phone: phone || null,
       passwordHash,
     },
+    select: { id: true, role: true },
   });
 
+  const savedRepair = await saveRepairAfterAuth(created, formData);
   await signIn("credentials", {
     email: normalizedEmail,
     password,
-    redirectTo: "/dashboard",
+    redirectTo: savedRepair ?? safePath(formData.get("callbackUrl")) ?? "/dashboard",
   });
 
   return null;
@@ -168,7 +193,7 @@ async function signInAt(
         };
   }
 
-  const callbackUrl = formData.get("callbackUrl");
+  const callbackUrl = safePath(formData.get("callbackUrl"));
   // Where this account belongs, not which door it knocked on. A technician
   // who signs in at /login is a technician; sending them to /dashboard would
   // only make middleware bounce them to /admin a moment later.
@@ -181,10 +206,8 @@ async function signInAt(
       : entrance === "staff"
         ? "/admin"
         : "/dashboard";
-  const redirectTo =
-    typeof callbackUrl === "string" && callbackUrl.startsWith("/")
-      ? callbackUrl
-      : fallback;
+  const savedRepair = account && passwordOk ? await saveRepairAfterAuth(account, formData) : null;
+  const redirectTo = savedRepair ?? callbackUrl ?? fallback;
 
   try {
     await signIn("credentials", {

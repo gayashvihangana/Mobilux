@@ -1,12 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Check, MessageCircle, SearchX } from "lucide-react";
+import { ArrowRight, BookmarkCheck, BookmarkPlus, Check, MessageCircle, SearchX } from "lucide-react";
 import { getShopInfo, shopWhatsappLink } from "@/lib/settings";
 import { findByToken } from "@/lib/track";
 import { invoicePath } from "@/lib/bill";
 import { prisma } from "@/lib/prisma";
 import { limitByIp } from "@/lib/rate-limit";
+import { currentUser } from "@/lib/auth-guard";
+import { isShopStaff } from "@/lib/permissions";
 import { TrackResult } from "@/components/track-result";
+import { KeepRepairLink } from "@/components/keep-repair-link";
+import { SaveRepairButton } from "@/components/save-repair-button";
 import { Button } from "@/components/ui/button";
 
 // A tracking link is a credential. Keep it out of search results and out of
@@ -30,9 +34,16 @@ export default async function TrackByTokenPage({
   // limit is here so a flood of bad links can't be used to hammer the
   // database for free.
   const throttle = await limitByIp("track");
-  const [ticket, shop] = await Promise.all([
+  const [ticket, shop, viewer, owner] = await Promise.all([
     throttle.ok ? findByToken(token) : null,
     getShopInfo(),
+    currentUser(),
+    throttle.ok
+      ? prisma.repairTicket.findUnique({
+          where: { trackToken: token.trim() },
+          select: { id: true, customerId: true },
+        })
+      : null,
   ]);
 
   const helpHref = shopWhatsappLink(
@@ -89,17 +100,105 @@ export default async function TrackByTokenPage({
           <span className="grid size-10 shrink-0 place-items-center rounded-full bg-success text-white">
             <Check className="size-5" strokeWidth={3} />
           </span>
-          <div>
+          <div className="min-w-0">
             <p className="font-extrabold">Got it! We&apos;ll call you soon with a price.</p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Keep this page: bookmark it or add it to your home screen to
-              follow your repair.
+            <p className="mt-3 text-sm text-muted-foreground">Your repair number</p>
+            <p className="font-mono text-3xl font-extrabold tracking-tight">{ticket.ticketNumber}</p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Keep this link to follow your repair: copy it, or send it to
+              yourself on WhatsApp. Lost it? Use Track repair with this number
+              and the last 4 digits of your phone.
             </p>
+            <KeepRepairLink path={`/track/${encodeURIComponent(token.trim())}`} ticketNumber={ticket.ticketNumber} />
           </div>
         </div>
       ) : null}
-      <TrackResult ticket={ticket} />
+      <SaveToAccount
+        token={token.trim()}
+        ticketNumber={ticket.ticketNumber}
+        repairId={owner?.id ?? null}
+        ownerId={owner?.customerId ?? null}
+        viewer={viewer}
+      />
+      <TrackResult
+        ticket={ticket}
+        hideSignIn={!viewer || (!isShopStaff(viewer) && (!owner?.customerId || owner.customerId === viewer.id))}
+        signInHref={
+          viewer && owner?.customerId === viewer.id
+            ? `/repairs/${owner.id}`
+            : `/login?save=${encodeURIComponent(token.trim())}`
+        }
+      />
       <BillLink token={token} />
+    </div>
+  );
+}
+
+// Saving the repair to an account, so it can be found again without the link:
+// an invitation to sign in or sign up when signed out, one button when signed
+// in to a customer account, and a way through once it's saved. Nothing for the
+// shop's own accounts, or when it already belongs to somebody else.
+function SaveToAccount({
+  token,
+  ticketNumber,
+  repairId,
+  ownerId,
+  viewer,
+}: {
+  token: string;
+  ticketNumber: string;
+  repairId: string | null;
+  ownerId: string | null;
+  viewer: Awaited<ReturnType<typeof currentUser>>;
+}) {
+  if (viewer && isShopStaff(viewer)) return null;
+
+  if (viewer && ownerId === viewer.id && repairId) {
+    return (
+      <div className="mt-8 flex flex-col items-start justify-between gap-3 rounded-2xl border border-success/30 bg-success/10 p-5 sm:flex-row sm:items-center">
+        <p className="flex items-center gap-2.5 font-semibold">
+          <BookmarkCheck className="size-5 shrink-0 text-success" />
+          {ticketNumber} is saved to your account.
+        </p>
+        <Button asChild size="sm">
+          <Link href={`/repairs/${repairId}`}>
+            Open full details <ArrowRight className="size-4" />
+          </Link>
+        </Button>
+      </div>
+    );
+  }
+  if (ownerId) return null;
+
+  const save = encodeURIComponent(token);
+  return (
+    <div className="mt-8 rounded-2xl border border-primary/25 bg-primary/[0.05] p-5">
+      <div className="flex items-start gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+          <BookmarkPlus className="size-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="font-extrabold">Save this repair to your account</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Follow it any time without this link, see our technicians&apos; notes
+            and photos, and keep your bill and warranty in one place.
+          </p>
+          <div className="mt-4">
+            {viewer ? (
+              <SaveRepairButton token={token} />
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                <Button asChild size="sm">
+                  <Link href={`/register?save=${save}`}>Create a free account</Link>
+                </Button>
+                <Button asChild size="sm" variant="outline">
+                  <Link href={`/login?save=${save}`}>I have an account: sign in</Link>
+                </Button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

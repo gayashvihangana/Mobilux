@@ -48,6 +48,7 @@ import {
   syncCompletedRepairs,
 } from "@/lib/completed-repairs";
 import { nextTicketNumber } from "@/lib/next-ticket-number";
+import { claimRepairByToken } from "@/lib/repair-claim";
 import { colomboDay, colomboToday, dayLabel, instantOnDay, isDay } from "@/lib/step-dates";
 
 export type TicketFormState = {
@@ -1027,6 +1028,81 @@ export async function linkTicketCustomer(
   revalidatePath("/admin/tickets");
   revalidatePath("/dashboard");
   return { success: true };
+}
+
+// ── Admin: add several repairs with no account to one ───────────
+//
+// For a customer's earlier repairs, found by the phone number on their
+// account. Only repairs still without an account move: this never takes a
+// repair off somebody else's.
+
+export async function addRepairsToAccount(
+  _prev: TicketFormState,
+  formData: FormData,
+): Promise<TicketFormState> {
+  if (!(await actionPermission("repair:write"))) {
+    return { error: "Not authorized." };
+  }
+  const userId = formData.get("userId");
+  const ticketIds = formData.getAll("ticketId").filter((v): v is string => typeof v === "string" && !!v);
+  if (typeof userId !== "string" || !userId) return { error: "Invalid request." };
+  if (ticketIds.length === 0) return { error: "Tick at least one repair." };
+
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+  if (!user || user.role !== "CUSTOMER") return { error: "Customer not found." };
+
+  const moved = await prisma.$transaction(async (tx) => {
+    const { count } = await tx.repairTicket.updateMany({
+      where: { id: { in: ticketIds }, customerId: null },
+      data: { customerId: userId },
+    });
+    if (count > 0) {
+      await syncCompletedRepairs(tx, userId);
+      await tx.notification.create({
+        data: {
+          userId,
+          title:
+            count === 1
+              ? "A past repair was added to your account"
+              : `${count} past repairs were added to your account`,
+          body: "You can see them, with their bills and warranties, under My repairs.",
+          href: "/repairs",
+        },
+      });
+    }
+    return count;
+  });
+  if (moved === 0) return { error: "Those repairs are already on an account." };
+
+  revalidatePath("/admin/customers");
+  revalidatePath("/admin/tickets");
+  revalidatePath("/dashboard");
+  revalidatePath("/repairs");
+  return { success: true };
+}
+
+// ── Customer: save a repair sent without an account ──────────────
+//
+// From the tracking page, by someone signed in who holds its link.
+
+export async function saveRepairToMyAccount(
+  _prev: TicketFormState,
+  formData: FormData,
+): Promise<TicketFormState> {
+  const user = await actionUser();
+  if (!user) return { error: "Sign in first." };
+  if (isShopStaff(user)) return { error: "Shop accounts can't save customers' repairs." };
+
+  const token = formData.get("token");
+  if (typeof token !== "string") return { error: "Invalid request." };
+
+  const result = await claimRepairByToken(user.id, token);
+  if (!result.ok) return { error: result.error };
+
+  revalidatePath("/dashboard");
+  revalidatePath("/repairs");
+  revalidatePath(`/admin/tickets/${result.ticketId}`);
+  redirect(`/repairs/${result.ticketId}?saved=1`);
 }
 
 // ── Admin: edit a timeline note ──────────────────────────────────
