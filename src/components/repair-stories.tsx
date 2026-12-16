@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, Check, ChevronLeft, ChevronRight, Wrench, X } from "lucide-react";
+import { ArrowRight, Check, ChevronLeft, ChevronRight, TriangleAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { WhatsAppIcon } from "@/components/whatsapp";
@@ -349,7 +349,7 @@ function StoryViewer({
 
               {/* Problem, then fix, joined like two steps. */}
               <ol className="relative mt-7 space-y-6">
-                <span aria-hidden className="absolute top-9 bottom-9 left-[1.1875rem] w-0.5 rounded-full bg-gradient-to-b from-warning/50 to-success/50" />
+                <span aria-hidden className="absolute top-9 bottom-9 left-[1.1875rem] w-0.5 rounded-full bg-gradient-to-b from-rose-500/50 to-success/50" />
                 <Step tone="problem" label="The problem" text={story.issue} />
                 <Step tone="fix" label="What we did" text={story.solution} />
               </ol>
@@ -400,13 +400,13 @@ function ViewerArrow({ side, onClick }: { side: "left" | "right"; onClick: () =>
 }
 
 function Step({ tone, label, text }: { tone: "problem" | "fix"; label: string; text: string }) {
-  const Icon = tone === "fix" ? Check : Wrench;
+  const Icon = tone === "fix" ? Check : TriangleAlert;
   return (
     <li className="relative flex gap-4">
       <span
         className={cn(
           "relative grid size-10 shrink-0 place-items-center rounded-2xl ring-4 ring-card",
-          tone === "fix" ? "bg-success text-white" : "bg-warning text-white",
+          tone === "fix" ? "bg-success text-white" : "bg-rose-500 text-white",
         )}
       >
         <Icon className="size-5" strokeWidth={2.5} />
