@@ -458,3 +458,13 @@
     transform: scaleX(0);
   }
 }
+
+/* Repair story cards: the bar of the photo on show fills while it shows. */
+@keyframes story-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
