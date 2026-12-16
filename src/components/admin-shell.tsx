@@ -1,5 +1,6 @@
 "use client";
 
+import Form from "next/form";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -78,6 +79,9 @@ type SidebarProps = {
   brand: ReactNode;
   primary: ShellLink[];
   groups: ShellGroup[];
+  /** Small icon buttons above the account: notifications, theme. */
+  tools: ReactNode;
+  /** The account button (picture, name, role) that opens profile and sign out. */
   account: ReactNode;
   collapsed: boolean;
   onToggle: () => void;
@@ -89,7 +93,7 @@ const EASE = "duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:tran
 // approved "admin menu" sample. Folded, it keeps just the icons; hovering an
 // icon shows its name. `account` is rendered by the server layout
 // (notifications, theme, the user menu) and slotted in at the bottom.
-function AdminSidebar({ brand, primary, groups, account, collapsed, onToggle }: SidebarProps) {
+function AdminSidebar({ brand, primary, groups, tools, account, collapsed, onToggle }: SidebarProps) {
   const pathname = usePathname();
   const search = useRef<HTMLInputElement>(null);
   return (
@@ -126,7 +130,7 @@ function AdminSidebar({ brand, primary, groups, account, collapsed, onToggle }: 
           <Plus className="size-5 shrink-0" />
           <span className={cn("transition-opacity", collapsed ? "w-0 opacity-0" : "opacity-100")}>New repair</span>
         </Link>
-        <form action="/admin/tickets" role="search" className="relative">
+        <Form action="/admin/tickets" role="search" className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-foreground/60" />
           <input
             ref={search}
@@ -154,7 +158,7 @@ function AdminSidebar({ brand, primary, groups, account, collapsed, onToggle }: 
               className="absolute inset-0 rounded-2xl"
             />
           ) : null}
-        </form>
+        </Form>
       </div>
 
       <nav
@@ -194,15 +198,16 @@ function AdminSidebar({ brand, primary, groups, account, collapsed, onToggle }: 
           </div>
         ))}
       </nav>
-      <div
-        className={cn(
-          "flex border-t border-ink-foreground/15 px-3 py-3",
-          collapsed
-            ? "flex-col items-center gap-1.5 [&>span]:hidden"
-            : "items-center gap-1",
-        )}
-      >
-        {account}
+      <div className="space-y-1.5 border-t border-ink-foreground/15 px-3 pt-2 pb-3">
+        <div
+          className={cn(
+            "flex gap-1 [&_button]:text-ink-foreground/75 [&_button]:hover:bg-ink-foreground/10 [&_button]:hover:text-ink-foreground [&_button[data-state=open]]:bg-ink-foreground/15",
+            collapsed ? "flex-col items-center" : "items-center px-0.5",
+          )}
+        >
+          {tools}
+        </div>
+        <div className={cn(collapsed && "flex justify-center")}>{account}</div>
       </div>
     </aside>
   );

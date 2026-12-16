@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import type { RepairIssueStatus } from "@prisma/client";
 import { Button } from "@/components/ui/button";
+import { DownloadLink } from "@/components/download-link";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -448,9 +449,9 @@ export function BillBuilder({
   const mainButton = (className?: string) =>
     main.href ? (
       <Button asChild size="lg" className={className}>
-        <a href={main.href} download>
-          <Download /> {main.label}
-        </a>
+        <DownloadLink href={main.href} icon={<Download />}>
+          {main.label}
+        </DownloadLink>
       </Button>
     ) : (
       <Button
@@ -493,17 +494,17 @@ export function BillBuilder({
                   It is the saved bill, so unsaved changes ask for a save first. */}
               {main.href ? null : (
               <Button asChild variant="secondary">
-                <a
+                <DownloadLink
                   href={`/bill/${ticketId}/pdf`}
-                  download
+                  icon={<Download />}
                   onClick={(e) => {
                     if (!dirty) return;
                     e.preventDefault();
                     toast.error("Save your changes first, so the PDF matches.");
                   }}
                 >
-                  <Download /> PDF
-                </a>
+                  PDF
+                </DownloadLink>
               </Button>
               )}
               <Button asChild variant="secondary">

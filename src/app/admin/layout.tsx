@@ -146,20 +146,21 @@ export default async function AdminLayout({
           brand: <Logo brand={brand} href="/admin" />,
           primary: sidebarPrimary,
           groups,
-          account: (
+          tools: (
             <>
-              <UserMenu
-                name={user.name}
-                email={user.email}
-                image={user.image ?? undefined}
-                isAdmin
-              />
-              <span className="min-w-0 flex-1 truncate px-1 text-sm font-semibold">
-                {user.name}
-              </span>
-              <ThemeToggle />
               <Notifications userId={user.id} />
+              <ThemeToggle />
             </>
+          ),
+          account: (
+            <UserMenu
+              variant="sidebar"
+              name={user.name}
+              email={user.email}
+              image={user.image ?? undefined}
+              roleLabel={user.role === "ADMIN" ? "Owner" : "Staff"}
+              isAdmin
+            />
           ),
         }}
       >

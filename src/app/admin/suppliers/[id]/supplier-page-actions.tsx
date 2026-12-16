@@ -3,9 +3,10 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Pencil, Trash2 } from "lucide-react";
+import { Loader2, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SupplierDialog } from "@/components/suppliers/supplier-dialog";
+import { startNavProgress } from "@/components/nav-progress";
 import { deleteSupplier } from "@/lib/actions/suppliers";
 import type { SupplierView } from "@/lib/suppliers";
 
@@ -24,6 +25,7 @@ export function SupplierPageActions({ supplier, canDelete }: { supplier: Supplie
         return;
       }
       toast.success(`${supplier.name} deleted.`);
+      startNavProgress();
       router.push("/admin/suppliers");
     });
   };
@@ -42,7 +44,7 @@ export function SupplierPageActions({ supplier, canDelete }: { supplier: Supplie
             onClick={remove}
             aria-label={`Delete ${supplier.name}`}
           >
-            <Trash2 /> <span className="hidden sm:inline">Delete</span>
+            {pending ? <Loader2 className="animate-spin" /> : <Trash2 />} <span className="hidden sm:inline">{pending ? "Deleting…" : "Delete"}</span>
           </Button>
         ) : null}
       </div>

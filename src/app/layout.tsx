@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Plus_Jakarta_Sans, Newsreader } from "next/font/google";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { DemoBanner } from "@/components/demo-banner";
+import { NavProgress } from "@/components/nav-progress";
 import { DEMO_MODE, SITE_URL } from "@/lib/config";
 import { getShopInfo } from "@/lib/settings";
 import "./globals.css";
@@ -95,6 +97,9 @@ export default async function RootLayout({
         className={`${jakarta.variable} ${newsreader.variable} min-h-dvh font-sans antialiased`}
       >
         <ThemeProvider>
+          <Suspense fallback={null}>
+            <NavProgress />
+          </Suspense>
           {DEMO_MODE ? <DemoBanner /> : null}
           {children}
           <Toaster richColors position="top-center" />

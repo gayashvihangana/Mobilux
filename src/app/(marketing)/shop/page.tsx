@@ -1,3 +1,4 @@
+import Form from "next/form";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PackageOpen, Search } from "lucide-react";
@@ -118,7 +119,7 @@ export default async function ShopPage({
         </p>
       </div>
 
-      <form action="/shop" className="mt-8 flex max-w-md gap-2">
+      <Form action="/shop" className="mt-8 flex max-w-md gap-2">
         {category ? <input type="hidden" name="category" value={category} /> : null}
         {sort ? <input type="hidden" name="sort" value={sort} /> : null}
         <Input
@@ -132,7 +133,7 @@ export default async function ShopPage({
           <Search className="size-4" />
           <span className="sr-only sm:not-sr-only">Search</span>
         </Button>
-      </form>
+      </Form>
 
       <div className="mt-5 flex flex-wrap items-center gap-2">
         <FilterMenu

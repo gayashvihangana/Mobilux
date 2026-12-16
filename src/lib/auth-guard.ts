@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import type { Role } from "@prisma/client";
 import { auth } from "@/auth";
@@ -32,7 +33,11 @@ export type GuardedUser = {
  * Returns null when the session is absent, the account is gone or blocked, or
  * the token was issued before the account's `sessionsValidFrom` cut-off.
  */
-export async function currentUser(): Promise<GuardedUser | null> {
+// Wrapped in React's cache so the layout and the page of one request share a
+// single check: before, every admin page paid for the session decode and the
+// account lookup twice (layout, then requirePermission on the page) before
+// its own queries could even start. Each new request still checks afresh.
+export const currentUser = cache(async (): Promise<GuardedUser | null> => {
   const session = await auth();
   if (!session?.user?.id) return null;
 
@@ -70,7 +75,7 @@ export async function currentUser(): Promise<GuardedUser | null> {
     email: user.email,
     image: user.avatarUrl,
   };
-}
+});
 
 /** For pages and layouts — sends the caller to the login screen. */
 export async function requireUser(): Promise<GuardedUser> {

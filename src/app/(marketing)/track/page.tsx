@@ -1,3 +1,4 @@
+import Form from "next/form";
 import type { Metadata } from "next";
 import { MessageCircle, Search, SearchX } from "lucide-react";
 import { getShopInfo, shopWhatsappLink } from "@/lib/settings";
@@ -52,7 +53,7 @@ export default async function TrackPage({
         </p>
       </div>
 
-      <form
+      <Form
         action="/track"
         className="mx-auto mt-8 grid max-w-md gap-4 sm:grid-cols-[1fr_auto]"
       >
@@ -87,7 +88,7 @@ export default async function TrackPage({
         <Button type="submit" size="lg" className="h-11 sm:col-span-2">
           <Search className="size-4" /> Track my repair
         </Button>
-      </form>
+      </Form>
 
       {submitted && !ticket ? (
         // Deliberately one message for every failure — wrong number, wrong

@@ -20,6 +20,7 @@ import {
   markNotificationRead,
 } from "@/lib/actions/notifications";
 import { cn } from "@/lib/utils";
+import { startNavProgress } from "@/components/nav-progress";
 
 export type NotificationItem = {
   id: string;
@@ -49,7 +50,10 @@ export function NotificationsBell({
     setMenuOpen(false);
     setAllOpen(false);
     if (!item.read) startTransition(() => markNotificationRead(item.id));
-    if (item.href) router.push(item.href);
+    if (item.href) {
+      startNavProgress();
+      router.push(item.href);
+    }
   };
 
   const markAll = () =>
