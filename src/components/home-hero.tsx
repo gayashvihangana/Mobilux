@@ -8,7 +8,9 @@ import { cn } from "@/lib/utils";
 // convert have in common: a plain promise in the headline, one big button
 // (here: a free price) and WhatsApp beside it. Kept short on purpose: the
 // proof (reviews, warranty) lives in the picture, not in more text.
-// On a phone the words and the button come first; the picture follows.
+// On a phone and tablet it is one block: the video with the headline laid
+// over it and the two buttons underneath. Wide screens keep the words beside
+// the picture, with the short description.
 
 export type HeroProof = {
   /** Approved reviews: shown when there are at least three. */
@@ -48,7 +50,48 @@ export function HomeHero({
 }) {
   return (
     <section aria-labelledby="hero-title" className="hero-motion relative">
-      <div className="grid gap-4 sm:gap-5 lg:grid-cols-[1.3fr_1fr] lg:items-stretch">
+      {/* ── Phones and tablets: one block ─────────────────── */}
+      <div className="rounded-[32px] bg-card p-2 lg:hidden">
+        <div className="relative">
+          <HeroVisual
+            image={image}
+            warrantyDays={warrantyDays}
+            rating={proof.rating}
+            bare
+            className="min-h-[30rem] rounded-[26px] sm:min-h-[36rem]"
+          />
+          {/* Dark at the bottom so the headline reads on any frame. */}
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0 rounded-[26px] bg-gradient-to-t from-black/85 via-black/30 via-45% to-transparent"
+          />
+          <h1
+            id="hero-title"
+            className="font-display absolute inset-x-0 bottom-0 p-5 text-[2.4rem] leading-[1.03] font-extrabold tracking-tight text-balance text-white animate-fade-up sm:p-8 sm:text-6xl"
+          >
+            Broken phone? Don&apos;t worry.{" "}
+            <span className="text-[oklch(0.82_0.11_var(--brand-hue))]">We are here for you.</span>
+          </h1>
+        </div>
+        <div className={cn("grid gap-2 px-1 pt-3 pb-1 animate-fade-up [animation-delay:200ms]", chat && "grid-cols-2")}>
+          <Button asChild size="lg" className="group h-13 rounded-2xl px-3 text-[15px] shadow-lg shadow-primary/25">
+            <a href="#get-a-price">
+              Get a free price
+              <ArrowDown className="transition-transform group-hover:translate-y-0.5" />
+            </a>
+          </Button>
+          {chat ? (
+            <Button asChild size="lg" variant="secondary" className="h-13 rounded-2xl px-3 text-[15px]">
+              <a href={chat} target="_blank" rel="noopener noreferrer">
+                <WhatsAppIcon className="size-5 text-success" /> WhatsApp us
+              </a>
+            </Button>
+          ) : null}
+        </div>
+      </div>
+
+      {/* ── Wide screens: words beside the picture ──────────── */}
+      <div className="hidden gap-5 lg:grid lg:grid-cols-[1.3fr_1fr] lg:items-stretch">
         {/* ── Words and buttons ─────────────────────────────── */}
         <div className="relative flex flex-col justify-center overflow-hidden rounded-[32px] bg-card px-5 py-8 sm:px-12 sm:py-14">
           {/* A soft glow behind the headline */}
@@ -57,8 +100,8 @@ export function HomeHero({
             className="pointer-events-none absolute -top-24 -left-20 size-72 rounded-full bg-primary/15 blur-3xl animate-glow-pulse"
           />
 
+          {/* The same headline as above; only one of the two is ever shown. */}
           <h1
-            id="hero-title"
             className="font-display relative text-[2.55rem] leading-[1.02] font-extrabold tracking-tight text-balance animate-fade-up sm:text-6xl lg:text-[3.35rem] xl:text-[3.75rem]"
           >
             Broken phone? Don&apos;t worry. <span className="text-gradient">We are here for you.</span>
@@ -125,15 +168,23 @@ function HeroVisual({
   image,
   warrantyDays,
   rating,
+  bare = false,
+  className,
 }: {
   image: SiteImage;
   warrantyDays: number;
   rating: HeroProof["rating"];
+  /** Leave off the floating cards, for when a headline sits on top. */
+  bare?: boolean;
+  className?: string;
 }) {
   return (
     <div
       aria-hidden
-      className="relative isolate min-h-[27rem] overflow-hidden rounded-[32px] bg-[linear-gradient(150deg,oklch(0.24_0.06_var(--brand-hue)),oklch(0.33_0.13_var(--brand-hue))_55%,oklch(0.5_0.235_var(--brand-hue)))] sm:min-h-[34rem]"
+      className={cn(
+        "relative isolate min-h-[27rem] overflow-hidden rounded-[32px] bg-[linear-gradient(150deg,oklch(0.24_0.06_var(--brand-hue)),oklch(0.33_0.13_var(--brand-hue))_55%,oklch(0.5_0.235_var(--brand-hue)))] sm:min-h-[34rem]",
+        className,
+      )}
     >
       {image.src ? (
         <>
@@ -218,7 +269,7 @@ function HeroVisual({
       )}
 
       {/* Floating cards, on the drawing only: a photo or video shows bare. */}
-      {image.src ? null : (
+      {image.src || bare ? null : (
         <>
           <Float className="top-6 left-4 sm:top-10 sm:left-8" delay="350ms">
             <span className="grid size-8 place-items-center rounded-xl bg-success/15 text-success">
