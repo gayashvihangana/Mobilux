@@ -18,6 +18,7 @@ import {
   Users,
   Wrench,
   Store,
+  TrendingUp,
 } from "lucide-react";
 
 // Nav links are declared in server layouts, and a server component can't hand a
@@ -33,6 +34,7 @@ export const NAV_ICONS = {
   orders: ShoppingBag,
   quotes: ReceiptText,
   suppliers: Store,
+  market: TrendingUp,
   pictures: Images,
   website: GalleryHorizontalEnd,
   loyalty: Gift,

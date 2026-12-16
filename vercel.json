@@ -3,6 +3,10 @@
     {
       "path": "/api/cron/reset-demo",
       "schedule": "30 21 * * *"
+    },
+    {
+      "path": "/api/cron/market-prices",
+      "schedule": "30 0 * * *"
     }
   ]
 }
