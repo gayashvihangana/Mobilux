@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { TableRow } from "@/components/ui/table";
+import { startNavProgress } from "@/components/nav-progress";
 import { cn } from "@/lib/utils";
 
 // Whole-row navigation without absolutely-positioned overlay links —
@@ -24,6 +25,7 @@ export function LinkedTableRow({
       onClick={(e) => {
         // Let real links/buttons inside the row (e.g. the Bill link) win.
         if ((e.target as HTMLElement).closest("a,button")) return;
+        startNavProgress();
         router.push(href);
       }}
     >

@@ -5,6 +5,7 @@ import { requirePermission } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
 import { getShopBankAccounts, getShopInfo } from "@/lib/settings";
 import { Button } from "@/components/ui/button";
+import { DownloadLink } from "@/components/download-link";
 import { cn } from "@/lib/utils";
 import {
   BankAccountDialog,
@@ -147,14 +148,14 @@ export default async function AdminSettingsPage({
           >
             <div className="flex flex-wrap gap-3">
               <Button asChild size="lg" variant="ink">
-                <a href="/admin/export/repairs" download>
-                  <Download /> Export repairs
-                </a>
+                <DownloadLink href="/admin/export/repairs" icon={<Download />}>
+                  Export repairs
+                </DownloadLink>
               </Button>
               <Button asChild size="lg" variant="secondary">
-                <a href="/admin/export/customers" download>
-                  <Download /> Export customers
-                </a>
+                <DownloadLink href="/admin/export/customers" icon={<Download />}>
+                  Export customers
+                </DownloadLink>
               </Button>
             </div>
             <p className="mt-4 text-sm text-muted-foreground">

@@ -1,3 +1,4 @@
+import Form from "next/form";
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
@@ -329,7 +330,7 @@ export default async function RepairsPage({
           ))}
         </nav>
         <div className="flex gap-2">
-          <form id="search" action="/admin/tickets" className="relative min-w-0 flex-1 scroll-mt-24 lg:w-80 lg:flex-none" role="search">
+          <Form id="search" action="/admin/tickets" className="relative min-w-0 flex-1 scroll-mt-24 lg:w-80 lg:flex-none" role="search">
             {p.scope !== "active" ? <input type="hidden" name="scope" value={p.scope} /> : null}
             {p.view !== "list" ? <input type="hidden" name="view" value={p.view} /> : null}
             <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -341,7 +342,7 @@ export default async function RepairsPage({
               aria-label="Search repairs"
               className="h-12 rounded-2xl border-transparent bg-card pl-11"
             />
-          </form>
+          </Form>
           <nav aria-label="View" className="hidden gap-1 rounded-2xl bg-card p-1 md:flex">
             {views.map((v) => (
               <Link

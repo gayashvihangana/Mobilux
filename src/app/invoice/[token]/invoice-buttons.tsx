@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Check, Copy, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DownloadLink } from "@/components/download-link";
 import { cn } from "@/lib/utils";
 
 /** "Copy" beside a bank detail; says "Copied" for a moment after a tap. */
@@ -54,9 +55,9 @@ export function PdfButton({
         className,
       )}
     >
-      <a href={href} download>
-        <Download /> {label}
-      </a>
+      <DownloadLink href={href} icon={<Download />}>
+        {label}
+      </DownloadLink>
     </Button>
   );
 }
