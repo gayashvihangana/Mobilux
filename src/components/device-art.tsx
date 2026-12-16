@@ -11,7 +11,8 @@ export function DeviceArt({
   device,
   photo,
   className,
-  body = "fill-ink",
+  // Navy on a light page; near-white in the dark, where navy would vanish.
+  body = "fill-ink dark:fill-foreground",
   screen = "fill-card",
 }: {
   device: DeviceRef;
@@ -49,7 +50,8 @@ export function DeviceDrawing({
   shape,
   mark,
   className,
-  body = "fill-ink",
+  // Navy on a light page; near-white in the dark, where navy would vanish.
+  body = "fill-ink dark:fill-foreground",
   screen = "fill-card",
 }: {
   shape: DeviceShape;
