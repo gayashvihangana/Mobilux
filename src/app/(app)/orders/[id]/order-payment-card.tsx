@@ -114,11 +114,11 @@ export async function OrderPaymentCard({
   return (
     <Card className="border-primary/30">
       <CardHeader>
-        <CardTitle className="font-display text-lg">Payment</CardTitle>
+        <CardTitle className="font-display text-lg font-extrabold">Payment</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         {latestPayment?.status === "REJECTED" ? (
-          <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          <div className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
             Your previous receipt couldn&apos;t be verified
             {latestPayment.adminNote ? `: ${latestPayment.adminNote}` : "."}{" "}
             Please submit it again.
@@ -132,7 +132,7 @@ export async function OrderPaymentCard({
           </span>
         </div>
 
-        <div className="rounded-xl border border-border bg-muted/40 p-4">
+        <div className="rounded-2xl bg-secondary p-4">
           <p className="flex items-center gap-2 text-sm font-semibold">
             <Landmark className="size-4 text-primary" /> Bank transfer details
           </p>

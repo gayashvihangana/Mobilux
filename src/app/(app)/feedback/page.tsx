@@ -105,7 +105,7 @@ export default async function FeedbackPage({
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
+        <h1 className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
           Leave feedback
         </h1>
         <p className="mt-1 text-muted-foreground">
@@ -124,7 +124,7 @@ export default async function FeedbackPage({
           </CardHeader>
           <CardContent>
             {hasPending ? (
-              <div className="flex items-start gap-3 rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-warning">
+              <div className="flex items-start gap-3 rounded-2xl bg-warning/10 px-4 py-3 text-sm text-warning">
                 <Clock className="mt-0.5 size-4 shrink-0" />
                 <p>
                   Your feedback is with our team for review. Once it&apos;s
@@ -142,7 +142,7 @@ export default async function FeedbackPage({
         </Card>
 
         <div className="space-y-4 lg:col-span-2">
-          <h2 className="font-display text-lg font-semibold">Your feedback</h2>
+          <h2 className="font-display text-lg font-extrabold">Your feedback</h2>
           {mine.length === 0 ? (
             <FeedbackEmptyHint />
           ) : (
@@ -152,7 +152,7 @@ export default async function FeedbackPage({
                 return (
                   <li
                     key={item.id}
-                    className="rounded-2xl border border-border bg-card p-4 transition-colors hover:border-primary/30"
+                    className="rounded-3xl bg-card p-4 transition-colors hover:bg-accent"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <StarRating rating={item.rating} size="sm" />

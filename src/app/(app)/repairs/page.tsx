@@ -79,19 +79,19 @@ export default async function RepairsPage({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
+          <h1 className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
             My repairs
           </h1>
           <p className="mt-1 text-muted-foreground">
             Every repair you&apos;ve done with {shop.name}, past and present.
           </p>
         </div>
-        <Button asChild>
+        <Button asChild size="lg" className="hidden sm:inline-flex">
           <Link href="/repairs/new">
-            <Plus className="size-4" /> New repair
+            <Plus /> New repair
           </Link>
         </Button>
       </div>
@@ -114,38 +114,38 @@ export default async function RepairsPage({
         ]}
       />
 
-      {tickets.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-border bg-card/50 p-12 text-center">
-          <span className="mx-auto grid size-12 place-items-center rounded-2xl border border-primary/25 bg-primary/10">
-            <Wrench className="size-5 text-primary" />
-          </span>
-          <h3 className="mt-4 font-semibold">
-            {active === "all" ? "No repairs yet" : `No ${active} repairs`}
-          </h3>
-          <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
-            {active === "all"
-              ? "When you submit a repair request it will show up here with live status tracking."
-              : "Nothing here right now — try a different filter."}
-          </p>
-          {active === "all" ? (
-            <Button asChild className="mt-5">
-              <Link href="/repairs/new">
-                <Plus className="size-4" /> Start your first repair
-              </Link>
-            </Button>
-          ) : null}
-        </div>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {tickets.map((ticket) => (
-            <TicketCard
-              key={ticket.id}
-              ticket={ticket}
-              href={`/repairs/${ticket.id}`}
-            />
-          ))}
-        </div>
-      )}
+      <section className="rounded-[2rem] bg-card p-4 sm:p-6">
+        {tickets.length === 0 ? (
+          <div className="grid place-items-center gap-3 rounded-3xl bg-secondary px-6 py-12 text-center">
+            <span className="grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary">
+              <Wrench className="size-5" />
+            </span>
+            <div>
+              <h3 className="font-bold">
+                {active === "all" ? "No repairs yet" : `No ${active} repairs`}
+              </h3>
+              <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
+                {active === "all"
+                  ? "When you send a repair, it shows up here and you can follow it live."
+                  : "Nothing here right now. Try another filter."}
+              </p>
+            </div>
+            {active === "all" ? (
+              <Button asChild size="lg" className="mt-1">
+                <Link href="/repairs/new">
+                  <Plus /> Start your first repair
+                </Link>
+              </Button>
+            ) : null}
+          </div>
+        ) : (
+          <div className="grid gap-3 md:grid-cols-2">
+            {tickets.map((ticket) => (
+              <TicketCard key={ticket.id} ticket={ticket} href={`/repairs/${ticket.id}`} />
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

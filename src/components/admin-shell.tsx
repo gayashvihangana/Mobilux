@@ -19,11 +19,30 @@ export type ShellLink = {
 };
 export type ShellGroup = { label: string; links: ShellLink[] };
 
-/** Today is only "/admin" itself; every other link owns its sub-pages. */
-function isActive(pathname: string, href: string) {
-  if (href === "/admin") return pathname === "/admin";
+/** The home link is only itself; every other link owns its sub-pages. */
+function isActive(pathname: string, href: string, home: string) {
+  if (href === home) return pathname === home;
   return pathname === href || pathname.startsWith(`${href}/`);
 }
+
+// The same shell serves the shop team (/admin) and customers (/dashboard).
+// These say where its fixed parts point; the defaults are the admin's.
+type ShellPlaces = {
+  /** The first link, active only on exactly this path. */
+  home?: string;
+  /** The big + button. */
+  newAction?: { href: string; label: string };
+  /** The search box in the sidebar; null leaves it out. */
+  search?: { action: string; placeholder: string } | null;
+  /** Names the navigation for screen readers. */
+  navLabel?: string;
+};
+const ADMIN_PLACES = {
+  home: "/admin",
+  newAction: { href: "/admin/tickets/new", label: "New repair" },
+  search: { action: "/admin/tickets", placeholder: "Search repairs" },
+  navLabel: "Admin",
+};
 
 
 
@@ -75,7 +94,7 @@ export function AdminFrame({
   );
 }
 
-type SidebarProps = {
+type SidebarProps = ShellPlaces & {
   brand: ReactNode;
   primary: ShellLink[];
   groups: ShellGroup[];
@@ -93,7 +112,19 @@ const EASE = "duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:tran
 // approved "admin menu" sample. Folded, it keeps just the icons; hovering an
 // icon shows its name. `account` is rendered by the server layout
 // (notifications, theme, the user menu) and slotted in at the bottom.
-function AdminSidebar({ brand, primary, groups, tools, account, collapsed, onToggle }: SidebarProps) {
+function AdminSidebar({
+  brand,
+  primary,
+  groups,
+  tools,
+  account,
+  collapsed,
+  onToggle,
+  home = ADMIN_PLACES.home,
+  newAction = ADMIN_PLACES.newAction,
+  search: searchBox = ADMIN_PLACES.search,
+  navLabel = ADMIN_PLACES.navLabel,
+}: SidebarProps) {
   const pathname = usePathname();
   const search = useRef<HTMLInputElement>(null);
   return (
@@ -123,52 +154,54 @@ function AdminSidebar({ brand, primary, groups, tools, account, collapsed, onTog
 
       <div className="space-y-2.5 px-3.5">
         <Link
-          href="/admin/tickets/new"
-          title={collapsed ? "New repair" : undefined}
+          href={newAction.href}
+          title={collapsed ? newAction.label : undefined}
           className="flex h-12 items-center justify-center gap-2 overflow-hidden rounded-2xl bg-primary font-bold whitespace-nowrap text-primary-foreground transition-colors hover:bg-primary/90"
         >
           <Plus className="size-5 shrink-0" />
-          <span className={cn("transition-opacity", collapsed ? "w-0 opacity-0" : "opacity-100")}>New repair</span>
+          <span className={cn("transition-opacity", collapsed ? "w-0 opacity-0" : "opacity-100")}>{newAction.label}</span>
         </Link>
-        <Form action="/admin/tickets" role="search" className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-foreground/60" />
-          <input
-            ref={search}
-            type="search"
-            name="q"
-            placeholder="Search repairs"
-            aria-label="Search repairs"
-            tabIndex={collapsed ? -1 : undefined}
-            className={cn(
-              "h-11 w-full rounded-2xl border-0 bg-ink-foreground/10 pr-3 pl-10 text-sm text-ink-foreground outline-none placeholder:text-ink-foreground/60 focus-visible:ring-2 focus-visible:ring-ink-foreground/40",
-              collapsed && "placeholder:text-transparent",
-            )}
-          />
-          {collapsed ? (
-            // Folded: the box is just an icon; a click opens the menu and
-            // puts the cursor in it.
-            <button
-              type="button"
-              aria-label="Search repairs"
-              title="Search repairs"
-              onClick={() => {
-                onToggle();
-                setTimeout(() => search.current?.focus(), 320);
-              }}
-              className="absolute inset-0 rounded-2xl"
+        {searchBox ? (
+          <Form action={searchBox.action} role="search" className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-foreground/60" />
+            <input
+              ref={search}
+              type="search"
+              name="q"
+              placeholder={searchBox.placeholder}
+              aria-label={searchBox.placeholder}
+              tabIndex={collapsed ? -1 : undefined}
+              className={cn(
+                "h-11 w-full rounded-2xl border-0 bg-ink-foreground/10 pr-3 pl-10 text-sm text-ink-foreground outline-none placeholder:text-ink-foreground/60 focus-visible:ring-2 focus-visible:ring-ink-foreground/40",
+                collapsed && "placeholder:text-transparent",
+              )}
             />
-          ) : null}
-        </Form>
+            {collapsed ? (
+              // Folded: the box is just an icon; a click opens the menu and
+              // puts the cursor in it.
+              <button
+                type="button"
+                aria-label={searchBox.placeholder}
+                title={searchBox.placeholder}
+                onClick={() => {
+                  onToggle();
+                  setTimeout(() => search.current?.focus(), 320);
+                }}
+                className="absolute inset-0 rounded-2xl"
+              />
+            ) : null}
+          </Form>
+        ) : null}
       </div>
 
       <nav
-        aria-label="Admin"
+        aria-label={navLabel}
         // Scrolls when the window is short, without a scrollbar on the edge.
         className="mt-3 flex-1 overflow-x-hidden overflow-y-auto px-3.5 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         <ul className="space-y-0.5">
           {primary.map((link) => (
-            <SidebarLink key={link.href} link={link} active={isActive(pathname, link.href)} collapsed={collapsed} />
+            <SidebarLink key={link.href} link={link} active={isActive(pathname, link.href, home)} collapsed={collapsed} />
           ))}
         </ul>
         {groups.map((group) => (
@@ -192,7 +225,7 @@ function AdminSidebar({ brand, primary, groups, tools, account, collapsed, onTog
             </div>
             <ul className="space-y-0.5">
               {group.links.map((link) => (
-                <SidebarLink key={link.href} link={link} active={isActive(pathname, link.href)} collapsed={collapsed} />
+                <SidebarLink key={link.href} link={link} active={isActive(pathname, link.href, home)} collapsed={collapsed} />
               ))}
             </ul>
           </div>
@@ -272,7 +305,13 @@ function SidebarLink({ link, active, collapsed }: { link: ShellLink; active: boo
 export function AdminBottomBar({
   bar,
   groups,
+  home = ADMIN_PLACES.home,
+  newHref = ADMIN_PLACES.newAction.href,
+  navLabel = ADMIN_PLACES.navLabel,
 }: {
+  home?: string;
+  newHref?: string;
+  navLabel?: string;
   /** Up to four links; the + sits in the middle. */
   bar: ShellLink[];
   groups: ShellGroup[];
@@ -281,22 +320,22 @@ export function AdminBottomBar({
   const [open, setOpen] = useState(false);
   const half = Math.ceil(bar.length / 2);
   const moreActive =
-    !bar.some((l) => isActive(pathname, l.href)) &&
-    groups.some((g) => g.links.some((l) => isActive(pathname, l.href)));
+    !bar.some((l) => isActive(pathname, l.href, home)) &&
+    groups.some((g) => g.links.some((l) => isActive(pathname, l.href, home)));
 
   return (
     <>
       <nav
-        aria-label="Admin"
+        aria-label={navLabel}
         className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
         <ul className="mx-auto flex h-[4.75rem] max-w-lg items-center px-1.5">
           {bar.slice(0, half).map((link) => (
-            <BarLink key={link.href} link={link} active={isActive(pathname, link.href)} />
+            <BarLink key={link.href} link={link} active={isActive(pathname, link.href, home)} />
           ))}
           <li className="flex flex-1 justify-center">
             <Link
-              href="/admin/tickets/new"
+              href={newHref}
               className="-mt-5 flex flex-col items-center gap-1 text-[11.5px] font-bold text-muted-foreground"
             >
               <span className="grid size-13 place-items-center rounded-[18px] bg-primary text-primary-foreground">
@@ -306,7 +345,7 @@ export function AdminBottomBar({
             </Link>
           </li>
           {bar.slice(half).map((link) => (
-            <BarLink key={link.href} link={link} active={isActive(pathname, link.href)} />
+            <BarLink key={link.href} link={link} active={isActive(pathname, link.href, home)} />
           ))}
           {groups.length > 0 ? (
             <li className="flex flex-1 justify-center">
@@ -343,7 +382,7 @@ export function AdminBottomBar({
               </h2>
               <ul className="grid grid-cols-3 gap-2">
                 {group.links.map((link) => {
-                  const active = isActive(pathname, link.href);
+                  const active = isActive(pathname, link.href, home);
                   return (
                     <li key={link.href}>
                       <Link

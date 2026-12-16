@@ -26,7 +26,7 @@ export default async function OrdersPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
+          <h1 className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
             My orders
           </h1>
           <p className="mt-1 text-muted-foreground">
@@ -41,11 +41,11 @@ export default async function OrdersPage() {
       </div>
 
       {orders.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-border bg-card/50 p-12 text-center">
-          <span className="mx-auto grid size-12 place-items-center rounded-2xl border border-primary/25 bg-primary/10">
+        <div className="rounded-[2rem] bg-card p-12 text-center">
+          <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-primary/10">
             <ShoppingBag className="size-5 text-primary" />
           </span>
-          <h3 className="mt-4 font-semibold">No orders yet</h3>
+          <h3 className="mt-4 font-bold">No orders yet</h3>
           <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
             Browse our accessories and phones — anything you order shows up
             here.
@@ -60,7 +60,7 @@ export default async function OrdersPage() {
             <Link
               key={order.id}
               href={`/orders/${order.id}`}
-              className="group block rounded-2xl border border-border bg-card p-5 transition-all hover:border-primary/40 hover:shadow-lg hover:shadow-primary/5"
+              className="group block rounded-3xl bg-card p-5 transition-colors hover:bg-accent"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">

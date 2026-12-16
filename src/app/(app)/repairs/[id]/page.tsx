@@ -91,7 +91,7 @@ export default async function RepairDetailPage({
     : false;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <Link
         href="/repairs"
         className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
@@ -100,50 +100,59 @@ export default async function RepairDetailPage({
       </Link>
 
       {created ? (
-        <div className="flex items-center gap-2.5 rounded-xl border border-success/30 bg-success/10 px-4 py-3 text-sm text-success">
+        <div className="flex items-center gap-2.5 rounded-2xl bg-success/10 px-4 py-3 text-sm font-semibold text-success">
           <CheckCircle2 className="size-4 shrink-0" />
           Repair request submitted! We&apos;ll start the diagnosis shortly — you
           can follow every step right here.
         </div>
       ) : null}
       {saved ? (
-        <div className="flex items-center gap-2.5 rounded-xl border border-success/30 bg-success/10 px-4 py-3 text-sm text-success">
+        <div className="flex items-center gap-2.5 rounded-2xl bg-success/10 px-4 py-3 text-sm font-semibold text-success">
           <CheckCircle2 className="size-4 shrink-0" />
           Saved to your account. You&apos;ll find this repair under My repairs
           from now on.
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-4">
-          <span className="grid size-20 shrink-0 place-items-center rounded-2xl border border-primary/25 bg-primary/10">
-            <DeviceArt device={ticket} photo={photoOf(ticket)} className="h-17" body="fill-primary" />
-          </span>
-          <div className="min-w-0">
-          <p className="font-mono text-sm text-muted-foreground">
-            {ticket.ticketNumber} · Submitted {formatDate(ticket.createdAt)}
-          </p>
-          <h1 className="font-display mt-1 text-2xl font-bold tracking-tight sm:text-3xl">
-            {[ticket.brand, ticket.model].filter(Boolean).join(" ") ||
-              "Your device"}
-          </h1>
-          <p className="mt-1 text-muted-foreground">{ticket.issueTitle}</p>
-          </div>
-        </div>
-        <div className="flex flex-col items-end gap-2">
-          <StatusBadge
-            status={ticket.status}
-            className="px-3 py-1.5 text-sm"
+      <section className="flex gap-6 rounded-[28px] bg-primary p-5 text-primary-foreground sm:p-6">
+        <div className="hidden size-40 shrink-0 place-items-end justify-center overflow-hidden rounded-[22px] bg-black/15 sm:grid">
+          <DeviceArt
+            device={ticket}
+            photo={photoOf(ticket)}
+            className="-mb-8 h-44"
+            body="fill-ink"
+            screen="fill-primary-foreground"
           />
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col justify-center gap-1.5">
+          <p className="text-sm font-semibold text-primary-foreground/85">
+            {ticket.ticketNumber} · sent {formatDate(ticket.createdAt)}
+          </p>
+          <h1 className="font-display text-3xl leading-tight font-extrabold tracking-tight sm:text-4xl">
+            {[ticket.brand, ticket.model].filter(Boolean).join(" ") || "Your device"}
+          </h1>
+          <p className="text-base text-primary-foreground/85">{ticket.issueTitle}</p>
+          <div className="flex flex-wrap gap-2 pt-1">
+            <StatusBadge
+              status={ticket.status}
+              className="border-transparent bg-primary-foreground text-foreground"
+            />
+          </div>
           {ticket.finalCost ? (
-            <Button asChild variant="outline" size="sm">
-              <Link href={`/bill/${ticket.id}`} target="_blank">
-                <Receipt className="size-4" /> View bill
-              </Link>
-            </Button>
+            <div className="mt-3 flex flex-wrap gap-2.5">
+              <Button
+                asChild
+                size="lg"
+                className="bg-black/15 text-primary-foreground hover:bg-black/25"
+              >
+                <Link href={`/bill/${ticket.id}`} target="_blank">
+                  <Receipt /> View bill
+                </Link>
+              </Button>
+            </div>
           ) : null}
         </div>
-      </div>
+      </section>
 
       {/* Issues during repair — any decision the customer owes us first */}
       {issueCards.map((issue) => (
@@ -160,8 +169,7 @@ export default async function RepairDetailPage({
       ) : null}
 
       {/* Pipeline stepper */}
-      <Card>
-        <CardContent className="pt-2 pb-5">
+      <section className="rounded-3xl bg-card p-4 sm:p-5">
           <StatusStepper
             status={ticket.status}
             cancelledFrom={
@@ -170,14 +178,13 @@ export default async function RepairDetailPage({
             }
             issuePending={issuePending}
           />
-        </CardContent>
-      </Card>
+      </section>
 
-      <div className="grid gap-6 lg:grid-cols-5">
+      <div className="grid gap-4 lg:grid-cols-5">
         {/* Timeline */}
         <Card className="lg:col-span-3">
           <CardHeader>
-            <CardTitle className="font-display text-lg">Repair timeline</CardTitle>
+            <CardTitle className="font-display text-lg font-extrabold">Repair timeline</CardTitle>
           </CardHeader>
           <CardContent>
             <StatusHistory
@@ -189,7 +196,7 @@ export default async function RepairDetailPage({
           </CardContent>
         </Card>
 
-        <div className="space-y-6 lg:col-span-2">
+        <div className="space-y-4 lg:col-span-2">
           {/* Cost & payment */}
           <PaymentCard
             ticket={ticket}
@@ -200,7 +207,7 @@ export default async function RepairDetailPage({
           {/* Device details */}
           <Card>
             <CardHeader>
-              <CardTitle className="font-display text-lg">Device details</CardTitle>
+              <CardTitle className="font-display text-lg font-extrabold">Device details</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3 text-sm">
               <div className="flex justify-between">
@@ -240,7 +247,7 @@ export default async function RepairDetailPage({
           {ticket.photos.length > 0 ? (
             <Card>
               <CardHeader>
-                <CardTitle className="font-display text-lg">Photos</CardTitle>
+                <CardTitle className="font-display text-lg font-extrabold">Photos</CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="grid grid-cols-2 gap-3">
@@ -250,7 +257,7 @@ export default async function RepairDetailPage({
                       href={photo}
                       target="_blank"
                       rel="noreferrer"
-                      className="group relative aspect-square overflow-hidden rounded-xl border border-border"
+                      className="group relative aspect-square overflow-hidden rounded-2xl bg-secondary"
                     >
                       <Image
                         src={photo}

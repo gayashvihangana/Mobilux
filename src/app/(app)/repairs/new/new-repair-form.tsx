@@ -27,7 +27,7 @@ export function NewRepairForm() {
     <form action={formAction} className="space-y-6">
       <FormAutosave storageKey="new-repair" signal={state} />
       {state?.error ? (
-        <div className="flex items-center gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        <div className="flex items-center gap-2.5 rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
           <TriangleAlert className="size-4 shrink-0" />
           {state.error}
         </div>

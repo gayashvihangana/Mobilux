@@ -166,7 +166,7 @@ export function FeedbackForm({
       <FormAutosave storageKey="feedback" signal={state} />
 
       {state?.error ? (
-        <div className="animate-fade-up flex items-start gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        <div className="animate-fade-up flex items-start gap-2.5 rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" />
           {state.error}
         </div>
@@ -323,7 +323,7 @@ export function WithdrawFeedbackButton({
 // Empty-state nudge shown when the customer has no feedback yet.
 export function FeedbackEmptyHint() {
   return (
-    <div className="flex items-start gap-3 rounded-xl border border-dashed border-border bg-card/50 p-4 text-sm text-muted-foreground">
+    <div className="flex items-start gap-3 rounded-3xl bg-card p-4 text-sm text-muted-foreground">
       <MessageSquareQuote className="mt-0.5 size-4 shrink-0 text-primary" />
       <p>
         Nothing sent yet. Your review helps other people in Colombo find a

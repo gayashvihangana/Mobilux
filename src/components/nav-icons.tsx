@@ -7,14 +7,17 @@ import {
   GalleryHorizontalEnd,
   House,
   LayoutDashboard,
+  MessageSquareHeart,
   NotebookPen,
   Package,
   ReceiptText,
   Settings,
   ShoppingBag,
+  ShoppingCart,
   Star,
   TriangleAlert,
   UserCog,
+  UserRound,
   Users,
   Wrench,
   Store,
@@ -45,6 +48,10 @@ export const NAV_ICONS = {
   activity: History,
   staff: UserCog,
   settings: Settings,
+  // The customer's menu.
+  shop: ShoppingCart,
+  feedback: MessageSquareHeart,
+  profile: UserRound,
 } as const;
 
 export type NavIconName = keyof typeof NAV_ICONS;
