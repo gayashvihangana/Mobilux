@@ -17,8 +17,8 @@ export function WebsitePhotosView({ work, reviews }: { work: Photo[]; reviews: P
     <div className="grid gap-5 xl:grid-cols-2">
       <Section
         kind="WORK"
-        title="Phones we've fixed"
-        note="Before and after, a repaired board, a new screen. Also shown just before a customer sends a request."
+        title="More photos of your work"
+        note="Single photos with a short caption, shown under the repair stories. Also shown just before a customer sends a request."
         captionHint="e.g. iPhone 13: new screen, same day"
         photos={work}
       />

@@ -491,3 +491,17 @@ model MarketPrice {
   @@unique([source, url])
   @@index([query])
 }
+
+// A repair the shop shows off on the home page, as it would post it on
+// Facebook: the phone, what was wrong, what was done, and a few photos.
+model RepairStory {
+  id        String   @id @default(cuid())
+  device    String // "OnePlus Nord N200 5G"
+  issue     String // "Display damage & slight water damage"
+  solution  String // "Display replacement and water damage treatment"
+  photos    String[] // image URLs; the first is the cover
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([createdAt])
+}

@@ -4,6 +4,7 @@ import { requirePermission } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
 import { getShopInfo } from "@/lib/settings";
 import { WebsitePhotosView } from "./website-photos-view";
+import { RepairStoriesAdmin } from "./repair-stories-admin";
 
 export const metadata: Metadata = {
   title: "Website photos",
@@ -13,13 +14,18 @@ export const metadata: Metadata = {
 // feedback. They show where a customer decides whether to send a request.
 export default async function WebsitePhotosPage() {
   await requirePermission("review:moderate");
-  const [photos, shop] = await Promise.all([
+  const [photos, stories, shop] = await Promise.all([
     prisma.shopPhoto.findMany({
       orderBy: { createdAt: "desc" },
       select: { id: true, kind: true, url: true, caption: true },
     }),
+    prisma.repairStory.findMany({
+      orderBy: { createdAt: "desc" },
+      select: { id: true, device: true, issue: true, solution: true, photos: true, createdAt: true },
+    }),
     getShopInfo(),
   ]);
+  const month = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Colombo" });
 
   return (
     <div className="space-y-5">
@@ -45,6 +51,9 @@ export default async function WebsitePhotosPage() {
           </Link>
         </p>
       </div>
+      <RepairStoriesAdmin
+        stories={stories.map(({ createdAt, ...s }) => ({ ...s, when: month.format(createdAt) }))}
+      />
       <WebsitePhotosView
         work={photos.filter((p) => p.kind === "WORK")}
         reviews={photos.filter((p) => p.kind === "REVIEW")}

@@ -20,6 +20,7 @@ import { FixFlow } from "@/components/fix-flow/fix-flow";
 import { FacebookButton, PhotoGallery } from "@/components/shop-photos";
 import { prisma } from "@/lib/prisma";
 import { HomeHero, type HeroProof } from "@/components/home-hero";
+import { RepairStories, type RepairStoryItem } from "@/components/repair-stories";
 
 /** "Pannipitiya" from "12 Temple Road, Pannipitiya" — the last part names the town. */
 function townOf(address: string) {
@@ -56,14 +57,25 @@ function buildJsonLd(shop: ShopInfo, town: string) {
 }
 
 export default async function HomePage() {
-  const [shop, photoMap, popular, shopPhotos, proof] = await Promise.all([
+  const [shop, photoMap, popular, shopPhotos, proof, storyRows] = await Promise.all([
     getShopInfo(),
     devicePhotoMap(),
     popularModels(),
     readShopPhotos(),
     readHeroProof(),
+    readRepairStories(),
   ]);
   const workPhotos = shopPhotos.filter((p) => p.kind === "WORK").map(({ kind: _, ...p }) => p);
+  const stories: RepairStoryItem[] = storyRows.map((s) => ({
+    ...s,
+    when: MONTH.format(s.createdAt),
+    ask: shopWhatsappLink(shop, `Hi ${shop.name}! I saw your ${s.device} repair on the website. Can you help with my phone?`),
+  }));
+  // The quick "our work" strip beside the price form: repair covers first.
+  const proofPhotos = [
+    ...stories.map((s) => ({ id: s.id, url: s.photos[0], caption: s.device })),
+    ...workPhotos,
+  ];
   const reviewPhotos = shopPhotos.filter((p) => p.kind === "REVIEW").map(({ kind: _, ...p }) => p);
   const photos = Object.fromEntries(photoMap);
   const town = townOf(shop.address);
@@ -109,7 +121,7 @@ export default async function HomePage() {
             popular={popular}
             whatsapp={shop.whatsapp}
             facebookUrl={shop.facebookUrl}
-            workPhotos={workPhotos}
+            workPhotos={proofPhotos}
             aside={<TalkButtons shop={shop} chat={chat} />} />
           {/* Wide screens show these in the side card. */}
           <div className="rounded-[24px] bg-card p-4 lg:hidden">
@@ -119,27 +131,29 @@ export default async function HomePage() {
         </section>
 
         {/* ── Our work and what customers say ──────────────────── */}
-        {workPhotos.length > 0 || reviewPhotos.length > 0 || shop.facebookUrl ? (
-          <section id="our-work" className="scroll-mt-24 space-y-6 rounded-[28px] bg-card p-5 sm:p-8">
-            <div className="flex flex-wrap items-end justify-between gap-4">
+        {stories.length > 0 || workPhotos.length > 0 || reviewPhotos.length > 0 || shop.facebookUrl ? (
+          <section id="our-work" aria-labelledby="our-work-title" className="scroll-mt-24 space-y-5 pt-6 sm:pt-10">
+            <div className="flex flex-wrap items-end justify-between gap-4 px-1">
               <div>
-                <h2 className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
-                  See our work
+                <p className="text-sm font-bold tracking-wide text-primary uppercase">Fresh from our bench</p>
+                <h2 id="our-work-title" className="mt-1 font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
+                  Phones we&apos;ve brought back
                 </h2>
                 <p className="mt-1 text-base text-muted-foreground">
-                  Real phones, fixed in our shop. Tap a photo to see it big.
+                  Real repairs from our shop{town ? ` in ${town}` : ""}. Tap one to see the photos.
                 </p>
               </div>
-              {shop.facebookUrl ? <FacebookButton href={shop.facebookUrl} /> : null}
+              {shop.facebookUrl ? <FacebookButton href={shop.facebookUrl} className="bg-card" /> : null}
             </div>
+            {stories.length > 0 ? <RepairStories stories={stories} /> : null}
             {workPhotos.length > 0 ? (
-              <div className="space-y-3">
-                <h3 className="text-lg font-extrabold">Phones we&apos;ve fixed</h3>
+              <div className="space-y-3 rounded-[28px] bg-card p-5 sm:p-6">
+                <h3 className="text-lg font-extrabold">{stories.length > 0 ? "More from our bench" : "Phones we've fixed"}</h3>
                 <PhotoGallery photos={workPhotos} label="Phones we've fixed" />
               </div>
             ) : null}
             {reviewPhotos.length > 0 ? (
-              <div className="space-y-3">
+              <div className="space-y-3 rounded-[28px] bg-card p-5 sm:p-6">
                 <h3 className="text-lg font-extrabold">What customers say</h3>
                 <PhotoGallery photos={reviewPhotos} label="What customers say" />
               </div>
@@ -271,6 +285,24 @@ async function readShopPhotos() {
     });
   } catch (e) {
     console.error("Couldn't read website photos", e);
+    return [];
+  }
+}
+
+const MONTH = new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric", timeZone: "Asia/Colombo" });
+
+// Repairs the shop has posted, newest first. Like the photos, a missing table
+// just leaves the section out.
+async function readRepairStories() {
+  try {
+    const rows = await prisma.repairStory.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 24,
+      select: { id: true, device: true, issue: true, solution: true, photos: true, createdAt: true },
+    });
+    return rows.filter((r) => r.photos.length > 0);
+  } catch (e) {
+    console.error("Couldn't read repair stories", e);
     return [];
   }
 }
