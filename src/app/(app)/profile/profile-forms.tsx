@@ -3,12 +3,11 @@
 import { useActionState, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { KeyRound, Loader2, TriangleAlert } from "lucide-react";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FieldError } from "@/components/forms/field-error";
-import { FileInput } from "@/components/forms/file-input";
+import { ProfilePhoto } from "@/components/profile-photo";
 import {
   changePassword,
   updateProfile,
@@ -53,38 +52,11 @@ export function ProfileDetailsForm({
   const [state, formAction, pending] = useActionState(updateProfile, null);
   useFormToast(state, "Profile updated.");
 
-  const initials = name
-    .split(" ")
-    .map((p) => p[0])
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
-
   return (
     <form action={formAction} className="space-y-5">
       <ErrorBanner error={state?.error} />
 
-      <div className="flex items-center gap-4">
-        <Avatar size="lg" className="size-16 border border-border">
-          {avatarUrl ? <AvatarImage src={avatarUrl} alt={name} /> : null}
-          <AvatarFallback className="bg-primary/15 text-lg font-semibold text-primary">
-            {initials}
-          </AvatarFallback>
-        </Avatar>
-        <div className="flex-1 space-y-2">
-          <Label htmlFor="avatar">Profile photo</Label>
-          <FileInput
-            id="avatar"
-            name="avatar"
-            accept="image/jpeg,image/png,image/webp"
-            className="cursor-pointer file:text-primary"
-          />
-          <p className="text-xs text-muted-foreground">
-            JPG, PNG or WebP. Large photos are shrunk automatically. Leave empty
-            to keep your current photo.
-          </p>
-        </div>
-      </div>
+      <ProfilePhoto name={name} url={avatarUrl} />
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
