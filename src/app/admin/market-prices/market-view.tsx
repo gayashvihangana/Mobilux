@@ -176,7 +176,7 @@ export function MarketView({ initial }: { initial: View }) {
       ) : null}
 
       {/* Each website: did its last check work, and how fresh are its prices. */}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {view.sources.map((s) => {
           const st = view.status.sources[s.key];
           const count = view.items.filter((i) => i.source === s.key && nameMatches(i.name, i.query)).length;

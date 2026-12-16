@@ -1,14 +1,18 @@
 // The supplier websites Market prices reads, and how to read each one.
 //
-// Each site has a search URL and a parser that turns the search results page
-// into products. The parsers only look at the page's HTML, so they're plain
-// functions with no network or database: lib/market-prices does the fetching
-// and saving. When a site redesigns its pages a parser can stop finding
-// anything; the refresh then marks that site "couldn't update" and keeps its
-// last good prices rather than wiping them.
+// Most sites are read through their own search: one request per watched part.
+// A site whose search doesn't work for us is read as a "catalogue" instead:
+// its whole spare-parts section, once per refresh, matched to the watched
+// parts here. Each site has a parser that turns a page (HTML, or the JSON a
+// site's own search uses) into products; parsers are plain functions with no
+// network or database, and lib/market-prices does the fetching and saving.
+// When a site redesigns its pages a parser can stop finding anything; the
+// refresh then marks that site "couldn't update" and keeps its last good
+// prices rather than wiping them. Each site's robots.txt allows what's read.
 //
-// Not here: cellparts.lk. It puts every automated visitor behind a CAPTCHA
-// ("Bot Verification") page, and getting past that isn't something we do.
+// Not here, because they block automated visitors, and getting past that
+// isn't something we do: cellparts.lk (a CAPTCHA "Bot Verification" page)
+// and srmobile.lk (a firewall that answers 403 Forbidden).
 
 export type ScrapedProduct = {
   url: string;
@@ -18,18 +22,30 @@ export type ScrapedProduct = {
   inStock: boolean | null;
 };
 
-export type MarketSource = {
+type SourceBase = {
   key: string;
   label: string;
   site: string;
-  /** Search results page for one query (page counts from 1). */
-  searchUrl: (query: string, page: number) => string;
-  /** Products listed on that page. */
-  parse: (html: string, pageUrl: string) => ScrapedProduct[];
-  /** Pages to read per search at most, and how many products a full page holds. */
+  /** Products on one page (HTML or JSON text). */
+  parse: (text: string, pageUrl: string) => ScrapedProduct[];
+  /** Pages to read at most, and how many products a full page holds. */
   maxPages: number;
   pageSize: number;
+  /** How long to wait for one page, for a slow site. Default 20 s. */
+  timeoutMs?: number;
 };
+
+export type MarketSource =
+  | (SourceBase & {
+      mode: "search";
+      /** Search results for one query (page counts from 1). */
+      searchUrl: (query: string, page: number) => string;
+    })
+  | (SourceBase & {
+      mode: "catalogue";
+      /** One page of the site's spare-parts listing (page counts from 1). */
+      catalogueUrl: (page: number) => string;
+    });
 
 // ── Small HTML helpers ──────────────────────────────────────────────
 // Regexes rather than a DOM library: the pages are machine-made and regular,
@@ -124,7 +140,7 @@ export function parseWooCommerce(html: string, pageUrl: string): ScrapedProduct[
   for (const item of chunks(html, /<(?:li|div)[^>]*class="[^"]*\btype-product\b[^"]*"/)) {
     const cls = item.match(/class="([^"]*)"/)?.[1] ?? "";
     const titleM =
-      item.match(/class="[^"]*(?:woocommerce-loop-product__title|product-title|product-name)[^"]*"[^>]*>([\s\S]*?)<\/(?:h\d|a|div|p|span)>/) ??
+      item.match(/class="[^"]*(?:woocommerce-loop-product__title|wd-entities-title|product-title|product-name)[^"]*"[^>]*>([\s\S]*?)<\/(?:h\d|a|div|p|span)>/) ??
       null;
     const linkM = item.match(/<a[^>]*href="([^"]*\/product\/[^"]*)"/) ?? item.match(/<a[^>]*href="([^"]+)"/);
     if (!titleM || !linkM) continue;
@@ -190,25 +206,136 @@ export function parseJsonLdProduct(html: string, pageUrl: string): ScrapedProduc
   return null;
 }
 
+// ── WooCommerce Store API (displaysl.lk) ────────────────────────────
+// The public JSON product list WooCommerce gives every shop's storefront
+// (/wp-json/wc/store/v1/products). Prices come in minor units: "750000" with
+// currency_minor_unit 2 is LKR 7,500.
+
+export function parseWooStoreApi(text: string): ScrapedProduct[] {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(data)) return [];
+  const out: ScrapedProduct[] = [];
+  for (const p of data as Record<string, unknown>[]) {
+    const prices = (p.prices ?? {}) as Record<string, unknown>;
+    const minor = Number(prices.currency_minor_unit ?? 0);
+    const raw = Number(prices.price);
+    const cats = Array.isArray(p.categories) ? (p.categories as { name?: string }[]) : [];
+    if (typeof p.name !== "string" || typeof p.permalink !== "string") continue;
+    out.push({
+      url: p.permalink,
+      name: stripTags(p.name),
+      category: cats.map((c) => stripTags(c.name ?? "")).filter(Boolean).join(" · ") || null,
+      price: Number.isFinite(raw) && raw > 0 ? raw / 10 ** (Number.isFinite(minor) ? minor : 0) : null,
+      inStock: typeof p.is_in_stock === "boolean" ? p.is_in_stock : null,
+    });
+  }
+  return out;
+}
+
+// ── SP Electronics (spelectronics.lk) ───────────────────────────────
+// Its own search feed, /api/v1/product/all?query=…: each item has a code,
+// name, selling price, a discount percent and how many are in stock.
+
+export function parseSpElectronics(text: string): ScrapedProduct[] {
+  let data: { data?: { items?: Record<string, unknown>[] } };
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return [];
+  }
+  const out: ScrapedProduct[] = [];
+  for (const it of data.data?.items ?? []) {
+    const name = typeof it.itmName === "string" ? stripTags(it.itmName) : "";
+    if (!name || it.itmCode == null) continue;
+    const selling = Number(it.selling);
+    const off = Number(it.disPer) || 0;
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    out.push({
+      url: `https://spelectronics.lk/product/${it.itmCode}/${slug}`,
+      name,
+      category: [it.catName, it.sCatName].filter((c) => typeof c === "string" && c).join(" · ") || null,
+      price: Number.isFinite(selling) && selling > 0 ? Math.round(selling * (1 - off / 100) * 100) / 100 : null,
+      inStock: it.inStock == null ? null : Number(it.inStock) > 0,
+    });
+  }
+  return out;
+}
+
 // ── The list ────────────────────────────────────────────────────────
+
+const q = encodeURIComponent;
 
 export const MARKET_SOURCES: MarketSource[] = [
   {
     key: "transasia",
     label: "TransAsia",
     site: "transasia.lk",
-    searchUrl: (q, page) =>
-      `https://transasia.lk/shop?q=${encodeURIComponent(q)}${page > 1 ? `&page=${page}` : ""}`,
+    mode: "search",
+    searchUrl: (query, page) => `https://transasia.lk/shop?q=${q(query)}${page > 1 ? `&page=${page}` : ""}`,
     parse: parseTransAsia,
     maxPages: 2,
     pageSize: 12,
   },
   {
+    key: "displaylk",
+    label: "Display.lk",
+    site: "display.lk",
+    mode: "search",
+    searchUrl: (query, page) =>
+      `https://display.lk/${page > 1 ? `page/${page}/` : ""}?s=${q(query)}&post_type=product`,
+    parse: parseWooCommerce,
+    maxPages: 2,
+    pageSize: 24,
+  },
+  {
+    key: "displaysl",
+    label: "DisplaySL",
+    site: "displaysl.lk",
+    mode: "search",
+    searchUrl: (query, page) =>
+      `https://displaysl.lk/wp-json/wc/store/v1/products?search=${q(query)}&per_page=50&page=${page}`,
+    parse: parseWooStoreApi,
+    maxPages: 1,
+    pageSize: 50,
+  },
+  {
+    key: "spelectronics",
+    label: "SP Electronics",
+    site: "spelectronics.lk",
+    mode: "search",
+    searchUrl: (query, page) =>
+      `https://spelectronics.lk/api/v1/product/all?query=${q(query)}&limit=50${page > 1 ? `&page=${page}` : ""}`,
+    parse: parseSpElectronics,
+    maxPages: 1,
+    pageSize: 50,
+  },
+  {
+    // Its search page ignores what's typed, so its Phone parts section (about
+    // 300 items) is read whole and matched here.
+    key: "mofo",
+    label: "MOFO",
+    site: "mofo.lk",
+    mode: "catalogue",
+    catalogueUrl: (page) =>
+      `https://mofo.lk/product-category/phone-parts/${page > 1 ? `page/${page}/` : ""}?per_page=48`,
+    parse: parseWooCommerce,
+    maxPages: 10,
+    pageSize: 48,
+    // A page its server hasn't cached can take over 20 seconds.
+    timeoutMs: 45_000,
+  },
+  {
     key: "mobileparts",
     label: "Mobile Parts",
     site: "mobileparts.lk",
-    searchUrl: (q, page) =>
-      `https://mobileparts.lk/${page > 1 ? `page/${page}/` : ""}?s=${encodeURIComponent(q)}&post_type=product`,
+    mode: "search",
+    searchUrl: (query, page) =>
+      `https://mobileparts.lk/${page > 1 ? `page/${page}/` : ""}?s=${q(query)}&post_type=product`,
     parse: parseWooCommerce,
     maxPages: 1,
     pageSize: 12,
@@ -219,17 +346,59 @@ export function marketSource(key: string): MarketSource | undefined {
   return MARKET_SOURCES.find((s) => s.key === key);
 }
 
+// ── Matching names to searches ──────────────────────────────────────
+
+/** Words sites use for the same part: a search for "display" also finds "LCD". */
+const SAME_WORDS: string[][] = [
+  ["display", "lcd", "oled", "amoled", "screen", "incell", "combo"],
+  ["battery", "batt"],
+  ["charging", "charge", "charger"],
+  ["cover", "case"],
+  ["galaxy", "samsung"],
+];
+
+/**
+ * Words that make a listing something other than the part itself: "iPhone 11
+ * battery" shouldn't match a battery connector or a battery repair cable,
+ * unless the search asks for one.
+ */
+const NOT_THE_PART = [
+  "connector", "fpc", "flex", "cable", "fixture", "sticker", "adhesive", "tape", "tool", "tester",
+  "welding", "protector", "tempered", "ic", "chip", "holder", "bracket", "socket", "pin", "board",
+];
+const PART_WORDS = new Set(SAME_WORDS.flat().concat(["port", "flex", "back", "glass", "housing", "camera", "speaker", "touch"]));
+
+/** Lower case, words only, and "13pro" split to "13 pro". */
+function words(text: string): string[] {
+  return text
+    .toLowerCase()
+    .replace(/(\d)([a-z])/g, "$1 $2")
+    .split(/[^a-z0-9+]+/)
+    .filter(Boolean);
+}
+
 /**
  * Whether a product name is about the search: every word of the search shows
- * up in the name ("iphone 13 display" ⇒ "Iphone 13 PRO DD LCD Display").
+ * up in the name, allowing the usual other words for the same part
+ * ("iPhone 13 display" ⇒ "Iphone 13 PRO DD LCD Display", "LCD for iPhone 13").
  * Site searches are loose and also return accessories and other models, so
  * the results page shows only these unless asked for everything.
  */
 export function nameMatches(name: string, query: string): boolean {
-  const n = ` ${name.toLowerCase().replace(/[^a-z0-9]+/g, " ")} `;
+  const nameWords = words(name);
+  const queryWords = words(query);
+  if (nameWords.some((w) => NOT_THE_PART.includes(w) && !queryWords.includes(w))) return false;
+  const n = ` ${nameWords.join(" ")} `;
+  return queryWords.every((w) => {
+    const alts = SAME_WORDS.find((g) => g.includes(w)) ?? [w];
+    return alts.some((a) => n.includes(` ${a}`));
+  });
+}
+
+/** The search without part words ("iPhone 13 display" → "iPhone 13"), for sites whose search wants every word in the name. */
+export function modelOnly(query: string): string {
   return query
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter(Boolean)
-    .every((w) => n.includes(` ${w}`));
+    .split(/\s+/)
+    .filter((w) => !PART_WORDS.has(w.toLowerCase()))
+    .join(" ");
 }

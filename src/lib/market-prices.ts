@@ -4,7 +4,7 @@ import { getSetting, setSetting } from "@/lib/settings";
 import { hit } from "@/lib/rate-limit";
 import { DEMO_MODE } from "@/lib/config";
 import { popularModels } from "@/lib/popular-models";
-import { MARKET_SOURCES, nameMatches, type MarketSource, type ScrapedProduct } from "@/lib/market-sources";
+import { MARKET_SOURCES, modelOnly, nameMatches, type MarketSource, type ScrapedProduct } from "@/lib/market-sources";
 
 // Reading part prices off supplier websites. Runs once every morning (Vercel
 // Cron → /api/cron/market-prices) and when someone taps Refresh on Market
@@ -89,24 +89,30 @@ export async function refreshMarketPrices(by: string): Promise<RefreshResult> {
   const now = new Date();
   const sources: Record<string, SourceStatus> = { ...before.sources };
 
-  for (const source of MARKET_SOURCES) {
-    const prev = before.sources[source.key];
-    if (queries.length === 0) {
-      sources[source.key] = { ok: true, at: now.toISOString(), count: 0, error: null, lastOkAt: prev?.lastOkAt ?? null };
-      continue;
-    }
-    const { found, error } = await readSource(source, queries, started);
-    if (found.size > 0) await save(source.key, found, now);
-    // lastOkAt moves only on a complete run: products it didn't see are then
-    // gone from the site. After a partial one, the older prices still show.
-    sources[source.key] = {
-      ok: !error,
-      at: now.toISOString(),
-      count: found.size,
-      error,
-      lastOkAt: error ? (prev?.lastOkAt ?? null) : now.toISOString(),
-    };
-  }
+  // Every site at once, each one at its own polite pace.
+  await Promise.all(
+    MARKET_SOURCES.map(async (source) => {
+      const prev = before.sources[source.key];
+      if (queries.length === 0) {
+        sources[source.key] = { ok: true, at: now.toISOString(), count: 0, error: null, lastOkAt: prev?.lastOkAt ?? null };
+        return;
+      }
+      const { found, error } =
+        source.mode === "catalogue"
+          ? await readCatalogue(source, queries, started)
+          : await readSearches(source, queries, started);
+      if (found.size > 0) await save(source.key, found, now);
+      // lastOkAt moves only on a complete run: products it didn't see are then
+      // gone from the site. After a partial one, the older prices still show.
+      sources[source.key] = {
+        ok: !error,
+        at: now.toISOString(),
+        count: found.size,
+        error,
+        lastOkAt: error ? (prev?.lastOkAt ?? null) : now.toISOString(),
+      };
+    }),
+  );
 
   await prisma.marketPrice.deleteMany({ where: { lastSeenAt: { lt: new Date(Date.now() - FORGET_AFTER_MS) } } });
 
@@ -140,8 +146,27 @@ async function starterWatches(): Promise<string[]> {
 
 type Found = Map<string, { product: ScrapedProduct; query: string }>;
 
-async function readSource(
-  source: MarketSource,
+/** Keeps a product under the search it's really about, when two found it. */
+function keep(found: Found, p: ScrapedProduct, query: string) {
+  if (!p.name || !p.url) return;
+  const had = found.get(p.url);
+  if (!had || (!nameMatches(had.product.name, had.query) && nameMatches(p.name, query))) {
+    found.set(p.url, { product: p, query });
+  }
+}
+
+/** One page, with the pause before it; null if the time is up. */
+async function readPage(source: MarketSource, url: string, first: boolean, started: number) {
+  if (Date.now() - started > TIME_BUDGET_MS) return null;
+  if (!first) await sleep(PAUSE_MS);
+  return source.parse(await fetchPage(url, source.timeoutMs ?? REQUEST_TIMEOUT_MS), url);
+}
+
+const OUT_OF_TIME = "Ran out of time before every part was checked.";
+const NOTHING_READ = "No products could be read from the site. Its pages may have changed.";
+
+async function readSearches(
+  source: Extract<MarketSource, { mode: "search" }>,
   queries: string[],
   started: number,
 ): Promise<{ found: Found; error: string | null }> {
@@ -149,41 +174,62 @@ async function readSource(
   let failures = 0;
   let lastError: string | null = null;
   let pagesRead = 0;
+  let listed = 0;
 
   for (const query of queries) {
-    for (let page = 1; page <= source.maxPages; page++) {
-      if (Date.now() - started > TIME_BUDGET_MS) {
-        return { found, error: lastError ?? "Ran out of time before every part was checked." };
-      }
-      if (pagesRead > 0) await sleep(PAUSE_MS);
-      let products: ScrapedProduct[];
-      try {
-        const url = source.searchUrl(query, page);
-        const html = await fetchPage(url);
-        products = source.parse(html, url);
-        pagesRead++;
-      } catch (e) {
-        failures++;
-        lastError = describe(e);
-        // A site that won't answer at all: don't keep knocking for every part.
-        if (pagesRead === 0 && failures >= 2) return { found, error: lastError };
-        break;
-      }
-      for (const p of products) {
-        if (!p.name || !p.url) continue;
-        const had = found.get(p.url);
-        // Keep the search the product is really about, when two found it.
-        if (!had || (!nameMatches(had.product.name, had.query) && nameMatches(p.name, query))) {
-          found.set(p.url, { product: p, query });
+    // Some sites want every word in the name, so "iPhone 13 display" finds
+    // nothing where "iPhone 13" finds its "LCD for iPhone 13": try that next.
+    const tries = [query, modelOnly(query)].filter((t, i, all) => t.trim() && all.indexOf(t) === i);
+    try {
+      for (const t of tries) {
+        let got = 0;
+        for (let page = 1; page <= source.maxPages; page++) {
+          const products = await readPage(source, source.searchUrl(t, page), pagesRead === 0, started);
+          if (!products) return { found, error: lastError ?? OUT_OF_TIME };
+          pagesRead++;
+          got += products.length;
+          for (const p of products) keep(found, p, query);
+          if (products.length < source.pageSize) break;
         }
+        listed += got;
+        if (got > 0) break;
+      }
+    } catch (e) {
+      failures++;
+      lastError = describe(e);
+      // A site that won't answer at all: don't keep knocking for every part.
+      if (pagesRead === 0 && failures >= 2) return { found, error: lastError };
+    }
+  }
+  if (pagesRead === 0) return { found, error: lastError };
+  // Pages came back but nothing on any of them could be read, across several
+  // searches: more likely the site changed than that it sells none of them.
+  if (listed === 0 && pagesRead >= 4 && found.size === 0) return { found, error: NOTHING_READ };
+  return { found, error: null };
+}
+
+async function readCatalogue(
+  source: Extract<MarketSource, { mode: "catalogue" }>,
+  queries: string[],
+  started: number,
+): Promise<{ found: Found; error: string | null }> {
+  const found: Found = new Map();
+  let listed = 0;
+  try {
+    for (let page = 1; page <= source.maxPages; page++) {
+      const products = await readPage(source, source.catalogueUrl(page), page === 1, started);
+      if (!products) return { found, error: OUT_OF_TIME };
+      listed += products.length;
+      for (const p of products) {
+        const query = queries.find((q) => nameMatches(p.name, q));
+        if (query) keep(found, p, query);
       }
       if (products.length < source.pageSize) break;
     }
+  } catch (e) {
+    return { found, error: describe(e) };
   }
-  if (pagesRead > 0 && found.size === 0) {
-    return { found, error: "The site answered but no products could be read from it. Its pages may have changed." };
-  }
-  return { found, error: pagesRead === 0 ? lastError : null };
+  return { found, error: listed === 0 ? NOTHING_READ : null };
 }
 
 async function save(source: string, found: Found, now: Date) {
@@ -219,12 +265,22 @@ async function save(source: string, found: Found, now: Date) {
   for (let i = 0; i < writes.length; i += 50) await prisma.$transaction(writes.slice(i, i + 50));
 }
 
-async function fetchPage(url: string): Promise<string> {
+async function fetchPage(url: string, timeoutMs: number): Promise<string> {
+  try {
+    return await fetchOnce(url, timeoutMs);
+  } catch (e) {
+    // A slow moment on the site's side: one more try.
+    if (e instanceof Error && e.name === "TimeoutError") return fetchOnce(url, timeoutMs);
+    throw e;
+  }
+}
+
+async function fetchOnce(url: string, timeoutMs: number): Promise<string> {
   const res = await fetch(url, {
-    headers: { "user-agent": USER_AGENT, accept: "text/html", "accept-language": "en" },
+    headers: { "user-agent": USER_AGENT, accept: "text/html,application/json;q=0.9", "accept-language": "en" },
     redirect: "follow",
     cache: "no-store",
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (!res.ok) throw new Error(`The site answered ${res.status}${res.status === 403 ? " (blocked)" : ""}.`);
   const html = await res.text();

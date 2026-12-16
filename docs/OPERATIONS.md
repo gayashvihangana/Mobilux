@@ -378,7 +378,10 @@ per site), `src/lib/market-prices.ts` (fetching and saving).
 - **A site shows "couldn't update":** its last good prices stay on screen. If
   it says no products could be read, the site changed its pages and its
   reader in `market-sources.ts` needs updating.
-- **Sites:** TransAsia (transasia.lk) works. mobileparts.lk refused connections
-  from outside Sri Lanka when this was built (Dec 2026); Vercel runs in the US
-  by default, so it may keep failing there. cellparts.lk is not included: it
-  puts automated visitors behind a CAPTCHA.
+- **Sites** (Dec 2026): TransAsia, Display.lk, DisplaySL, SP Electronics and
+  MOFO work; all five update in under a minute, checked side by side. MOFO's
+  search doesn't work, so its Phone parts section is read whole and matched.
+  mobileparts.lk refused connections from outside Sri Lanka; Vercel runs in
+  the US by default, so it may keep failing there. Left out because they
+  block automated visitors: cellparts.lk (a CAPTCHA) and srmobile.lk (a
+  firewall answering 403).
