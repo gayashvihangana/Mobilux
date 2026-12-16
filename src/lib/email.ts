@@ -14,6 +14,11 @@ import { getShopInfo, type ShopInfo } from "@/lib/settings";
 // fire-and-forget without caring whether email is configured. Never on in
 // the demo, which must not email strangers whatever its settings say.
 //
+// Staying out of spam: every email carries a plain-text copy beside the
+// HTML (HTML-only mail is a classic spam sign), loads nothing from other
+// sites, and replies go to the shop's own address when Settings has one.
+// The rest is the sending account's reputation — see docs/OPERATIONS.md.
+//
 // The shop's name, tagline and contact line are read from Settings on every
 // send (cached, so it costs nothing) rather than baked in at build time — an
 // owner who renames their shop expects the next email to say the new name.
@@ -71,6 +76,7 @@ export async function sendEmail({
 
   const shop = await getShopInfo();
   const html = renderHtml({ heading, lines, details, cta }, shop);
+  const text = renderText({ heading, lines, details, cta }, shop);
 
   const gmailAuth = gmailCredentials();
   if (gmailAuth) {
@@ -80,7 +86,9 @@ export async function sendEmail({
         // beside it is ours to choose.
         from: { name: shop.name, address: gmailAuth.user },
         to,
+        replyTo: replyTo(shop, gmailAuth.user),
         subject,
+        text,
         html,
       });
       return true;
@@ -104,7 +112,9 @@ export async function sendEmail({
       body: JSON.stringify({
         from,
         to: [to],
+        reply_to: replyTo(shop, from),
         subject,
+        text,
         html,
       }),
     });
@@ -118,6 +128,30 @@ export async function sendEmail({
     console.error("sendEmail error:", error);
     return false;
   }
+}
+
+// Replies reach the shop's own inbox when it has one other than the sender.
+function replyTo(shop: ShopInfo, sender: string) {
+  const own = shop.email?.trim();
+  return own && !sender.toLowerCase().includes(own.toLowerCase()) ? own : undefined;
+}
+
+// The same email as plain text, for mail apps (and spam filters) that read it.
+function renderText(
+  { heading, lines, details, cta }: Pick<EmailInput, "heading" | "lines" | "details" | "cta">,
+  shop: ShopInfo,
+) {
+  const facts = (details ?? []).filter((d) => d.value?.trim()).map((d) => `${d.label}: ${d.value}`);
+  return [
+    heading,
+    "",
+    ...(facts.length ? [...facts, ""] : []),
+    ...lines.flatMap((l) => [l, ""]),
+    ...(cta ? [`${cta.label}: ${cta.url}`, ""] : []),
+    "--",
+    [shop.name, shop.address, shop.phone, shop.email].filter(Boolean).join(" · "),
+    SITE_URL,
+  ].join("\n");
 }
 
 function escapeHtml(text: string) {
@@ -137,9 +171,9 @@ function renderHtml(
   }: Pick<EmailInput, "heading" | "lines" | "details" | "cta">,
   shop: ShopInfo,
 ) {
-  // Serif everywhere to match the printed bill (Newsreader where the client
-  // supports web fonts, Georgia otherwise).
-  const serif = "'Newsreader', Georgia, 'Times New Roman', serif";
+  // Serif everywhere to match the printed bill. Fonts already on the reader's
+  // device only: fetching one from another site counts against the email.
+  const serif = "Georgia, 'Times New Roman', serif";
 
   const paragraphs = lines
     .map(
@@ -173,9 +207,6 @@ function renderHtml(
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <style>
-      @import url('https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,400;0,600;1,400&display=swap');
-    </style>
   </head>
   <body style="margin:0;padding:24px;background:#f3f4f6;font-family:${serif};">
     <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;overflow:hidden;">

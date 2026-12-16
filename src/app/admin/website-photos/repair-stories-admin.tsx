@@ -3,13 +3,19 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Camera, ClipboardPaste, ImagePlus, Loader2, Pencil, Star, Trash2 } from "lucide-react";
+import { Camera, ImagePlus, Loader2, Pencil, Plus, Star, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { FileInput } from "@/components/forms/file-input";
-import { addRepairStory, removeRepairStory, updateRepairStory } from "@/lib/actions/repair-stories";
+import {
+  addRepairStory,
+  addRepairStoryPhotos,
+  removeRepairStory,
+  removeRepairStoryPhoto,
+  setRepairStoryCover,
+  updateRepairStory,
+} from "@/lib/actions/repair-stories";
 import { cn } from "@/lib/utils";
 
 export type AdminRepairStory = {
@@ -24,43 +30,12 @@ export type AdminRepairStory = {
 type Fields = { device: string; issue: string; solution: string };
 const EMPTY: Fields = { device: "", issue: "", solution: "" };
 
-/**
- * Reads a post written the Facebook way:
- *   Device: OnePlus Nord N200 5G
- *   Issue: Display damage & slight water damage.
- *   Solution: Display replacement and water damage treatment ✅
- * "Model", "Problem", "Fix" and "Repair" work as labels too. Emoji are
- * dropped, and so is a full stop at the end.
- */
-function parsePost(text: string): Partial<Fields> {
-  const labels: [keyof Fields, RegExp][] = [
-    ["device", /^(?:device|phone|model)\s*[:\-–]\s*(.+)$/i],
-    ["issue", /^(?:issue|problem|fault)\s*[:\-–]\s*(.+)$/i],
-    ["solution", /^(?:solution|fix|fixed|repair|done)\s*[:\-–]\s*(.+)$/i],
-  ];
-  const clean = (v: string) =>
-    v
-      .replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, "")
-      .replace(/\s+/g, " ")
-      .trim()
-      .replace(/\.$/, "");
-  const out: Partial<Fields> = {};
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.replace(/^[\s\p{Extended_Pictographic}\u{FE0F}•*-]+/u, "");
-    for (const [key, re] of labels) {
-      const m = line.match(re);
-      if (m && !out[key]) out[key] = clean(m[1]);
-    }
-  }
-  return out;
-}
-
 export function RepairStoriesAdmin({ stories }: { stories: AdminRepairStory[] }) {
   return (
     <section className="rounded-3xl bg-card p-5 sm:p-6">
       <h2 className="font-display text-lg font-extrabold">Repair stories</h2>
       <p className="mt-1 text-sm text-muted-foreground">
-        A phone you fixed, like your Facebook posts: the model, what was wrong, what you did, and a few photos.
+        A phone you fixed: the model, what was wrong, what you did, and a few photos.
         These are the first thing in &ldquo;Phones we&apos;ve brought back&rdquo; on the home page.
       </p>
       <div className="mt-4 grid gap-5 xl:grid-cols-[minmax(0,26rem)_1fr]">
@@ -81,33 +56,64 @@ export function RepairStoriesAdmin({ stories }: { stories: AdminRepairStory[] })
   );
 }
 
+type Picked = { key: string; file: File; url: string };
+
+// Keys for picked photos; only need to be unique on this page.
+let pickCount = 0;
+
+const MAX_PHOTOS = 6;
+// The server takes one upload of at most 4 MB; photos are already shrunk
+// when picked, so this only bites with six large ones.
+const MAX_TOTAL_BYTES = 4 * 1024 * 1024;
+
 function AddStory() {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const [pending, start] = useTransition();
   const [fields, setFields] = useState<Fields>(EMPTY);
-  const [post, setPost] = useState("");
-  const [files, setFiles] = useState<File[]>([]);
-  const [cover, setCover] = useState(0);
-  const [previews, setPreviews] = useState<string[]>([]);
+  const [picked, setPicked] = useState<Picked[]>([]);
+  // The cover is kept by key, so removing another photo never moves it.
+  const [coverKey, setCoverKey] = useState<string | null>(null);
 
-  useEffect(() => {
-    const urls = files.map((f) => URL.createObjectURL(f));
-    setPreviews(urls);
-    return () => urls.forEach((u) => URL.revokeObjectURL(u));
-  }, [files]);
+  // Let go of the preview images when the form goes away.
+  const pickedRef = useRef(picked);
+  pickedRef.current = picked;
+  useEffect(() => () => pickedRef.current.forEach((p) => URL.revokeObjectURL(p.url)), []);
 
-  function readPost(text: string) {
-    setPost(text);
-    const found = parsePost(text);
-    if (Object.keys(found).length > 0) setFields((f) => ({ ...f, ...found }));
+  const cover = picked.find((p) => p.key === coverKey) ?? picked[0] ?? null;
+  const ordered = cover ? [cover, ...picked.filter((p) => p !== cover)] : [];
+
+  function addFiles(files: File[]) {
+    const room = MAX_PHOTOS - picked.length;
+    if (files.length > room) toast.error(`Up to ${MAX_PHOTOS} photos per repair. Added the first ${Math.max(room, 0)}.`);
+    const next = files.slice(0, Math.max(room, 0)).map((file) => ({
+      key: `p${(pickCount += 1)}`,
+      file,
+      url: URL.createObjectURL(file),
+    }));
+    setPicked((p) => [...p, ...next]);
+  }
+
+  function removePicked(key: string) {
+    setPicked((list) => {
+      const gone = list.find((p) => p.key === key);
+      if (gone) URL.revokeObjectURL(gone.url);
+      return list.filter((p) => p.key !== key);
+    });
   }
 
   function submit(formData: FormData) {
-    // The chosen cover goes first; the rest keep the order they were picked in.
-    const ordered = files.length ? [files[cover], ...files.filter((_, i) => i !== cover)] : [];
+    if (ordered.length === 0) {
+      toast.error("Add at least one photo.");
+      return;
+    }
+    if (ordered.reduce((n, p) => n + p.file.size, 0) > MAX_TOTAL_BYTES) {
+      toast.error("These photos are too big together. Remove one, then post.");
+      return;
+    }
+    // The cover goes first: the first photo is the one shown on the card.
     formData.delete("photos");
-    for (const f of ordered) formData.append("photos", f);
+    for (const p of ordered) formData.append("photos", p.file);
     start(async () => {
       const res = await addRepairStory(formData);
       if (!res.ok) {
@@ -117,82 +123,172 @@ function AddStory() {
       toast.success("Posted on the home page.");
       formRef.current?.reset();
       setFields(EMPTY);
-      setPost("");
-      setFiles([]);
-      setCover(0);
+      picked.forEach((p) => URL.revokeObjectURL(p.url));
+      setPicked([]);
+      setCoverKey(null);
       router.refresh();
     });
   }
 
   return (
     <form ref={formRef} action={submit} className="space-y-3 rounded-2xl bg-secondary p-4">
-      <div className="space-y-2">
-        <Label htmlFor="story-post" className="flex items-center gap-2">
-          <ClipboardPaste className="size-4 text-muted-foreground" /> Paste your Facebook post{" "}
-          <span className="font-normal text-muted-foreground">(optional)</span>
-        </Label>
-        <Textarea
-          id="story-post"
-          value={post}
-          onChange={(e) => readPost(e.target.value)}
-          rows={3}
-          placeholder={"Device: OnePlus Nord N200 5G\nIssue: Display damage\nSolution: Display replacement ✅"}
-          className="bg-background"
-        />
-        <p className="text-xs text-muted-foreground">The boxes below fill themselves in. Check them before posting.</p>
-      </div>
       <StoryFields fields={fields} onChange={setFields} idPrefix="new" />
       <div className="space-y-2">
-        <Label htmlFor="story-photos" className="flex items-center gap-2">
-          <ImagePlus className="size-4 text-muted-foreground" /> Photos (1 to 6)
-        </Label>
-        <FileInput
-          id="story-photos"
-          name="photos"
-          accept="image/jpeg,image/png,image/webp"
-          multiple
-          required
-          onFilesChanged={(f) => {
-            setFiles(f.slice(0, 6));
-            setCover(0);
-          }}
-          className="h-11 cursor-pointer bg-background pt-2.5 file:text-primary"
+        <p className="flex items-center gap-2 text-sm font-medium">
+          <ImagePlus className="size-4 text-muted-foreground" /> Photos (1 to {MAX_PHOTOS})
+        </p>
+        <PhotoTiles
+          inputId="story-photos"
+          photos={ordered.map((p) => ({ key: p.key, url: p.url }))}
+          busy={pending}
+          canAdd={picked.length < MAX_PHOTOS}
+          onAdd={addFiles}
+          onMakeCover={setCoverKey}
+          onRemove={removePicked}
         />
-        {files.length > 6 ? <p className="text-sm text-destructive">Only the first 6 photos will be used.</p> : null}
-        {previews.length > 0 ? (
-          <>
-            <ul className="grid grid-cols-3 gap-2">
-              {previews.map((url, i) => (
-                <li key={url}>
-                  <button
-                    type="button"
-                    onClick={() => setCover(i)}
-                    className={cn(
-                      "relative block aspect-square w-full overflow-hidden rounded-xl ring-2 transition",
-                      i === cover ? "ring-primary" : "ring-transparent hover:ring-border",
-                    )}
-                    aria-label={i === cover ? "Cover photo" : "Make this the cover photo"}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={url} alt="" className="size-full object-cover" />
-                    {i === cover ? (
-                      <span className="absolute inset-x-1 bottom-1 inline-flex items-center justify-center gap-1 rounded-lg bg-primary py-0.5 text-[11px] font-bold text-primary-foreground">
-                        <Star className="size-3" /> Cover
-                      </span>
-                    ) : null}
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <p className="text-xs text-muted-foreground">Tap a photo to make it the cover. A finished, working phone looks best.</p>
-          </>
-        ) : null}
       </div>
       <Button type="submit" disabled={pending} className="w-full">
         {pending ? <Loader2 className="size-4 animate-spin" /> : <ImagePlus className="size-4" />}
         Post to the home page
       </Button>
     </form>
+  );
+}
+
+/**
+ * A repair's photos: the cover large on the left, the rest beside it. Tap a
+ * photo to make it the cover, ✕ to remove it, + to add more. Used for a new
+ * repair (nothing saved until Post) and for a posted one (saved at once).
+ */
+function PhotoTiles({
+  inputId,
+  photos,
+  busy,
+  canAdd,
+  onAdd,
+  onMakeCover,
+  onRemove,
+  canRemoveLast = true,
+}: {
+  inputId: string;
+  /** In order; the first is the cover. */
+  photos: { key: string; url: string }[];
+  busy: boolean;
+  canAdd: boolean;
+  onAdd: (files: File[]) => void;
+  onMakeCover: (key: string) => void;
+  onRemove: (key: string) => void;
+  /** A posted repair keeps at least one photo. */
+  canRemoveLast?: boolean;
+}) {
+  // A fresh input after every pick, so picking the same photo again works.
+  const [inputKey, setInputKey] = useState(0);
+  const [cover, ...rest] = photos;
+  const canRemove = canRemoveLast || photos.length > 1;
+
+  const picker = (
+    <FileInput
+      key={inputKey}
+      id={inputId}
+      accept="image/jpeg,image/png,image/webp"
+      multiple
+      disabled={busy || !canAdd}
+      onFilesChanged={(files) => {
+        if (files.length > 0) onAdd(files);
+        setInputKey((k) => k + 1);
+      }}
+      className="sr-only"
+    />
+  );
+
+  if (!cover) {
+    return (
+      <div>
+        <label
+          htmlFor={inputId}
+          className="flex cursor-pointer flex-col items-center gap-1.5 rounded-2xl border-2 border-dashed border-border bg-background px-4 py-7 text-center transition-colors hover:border-primary/50"
+        >
+          <span className="grid size-11 place-items-center rounded-full bg-primary/10 text-primary">
+            <ImagePlus className="size-5" />
+          </span>
+          <span className="font-bold">Add photos</span>
+          <span className="text-xs text-muted-foreground">Up to {MAX_PHOTOS}. You choose the cover next.</span>
+        </label>
+        {picker}
+      </div>
+    );
+  }
+
+  return (
+    // Cover beside the others where there's room; above them where there isn't.
+    <div className="@container space-y-2">
+      <div className="grid gap-2.5 @sm:grid-cols-[minmax(0,8.5rem)_1fr]">
+        <figure className="relative overflow-hidden rounded-2xl ring-[3px] ring-primary">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={cover.url} alt="Cover photo" className="aspect-[16/10] w-full object-cover @sm:aspect-[4/5]" />
+          <figcaption className="absolute inset-x-1.5 bottom-1.5 inline-flex items-center justify-center gap-1 rounded-lg bg-primary py-1 text-xs font-bold text-primary-foreground">
+            <Star className="size-3 fill-current" /> Cover
+          </figcaption>
+          {canRemove ? <RemoveButton onClick={() => onRemove(cover.key)} disabled={busy} /> : null}
+        </figure>
+        <ul className="grid grid-cols-4 content-start gap-2 @sm:grid-cols-3">
+          {rest.map((p) => (
+            <li key={p.key} className="relative">
+              <button
+                type="button"
+                onClick={() => onMakeCover(p.key)}
+                disabled={busy}
+                className="group relative block aspect-square w-full overflow-hidden rounded-xl"
+                aria-label="Make this the cover"
+                title="Make this the cover"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={p.url} alt="" className="size-full object-cover" />
+                <span className="absolute inset-0 grid place-items-center bg-black/45 text-[11px] font-bold text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                  Make cover
+                </span>
+              </button>
+              <RemoveButton onClick={() => onRemove(p.key)} disabled={busy} />
+            </li>
+          ))}
+          {canAdd ? (
+            <li>
+              <label
+                htmlFor={inputId}
+                className={cn(
+                  "flex aspect-square cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border-2 border-dashed border-border bg-background text-xs font-bold text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary",
+                  busy && "pointer-events-none opacity-50",
+                )}
+              >
+                {busy ? <Loader2 className="size-5 animate-spin" /> : <Plus className="size-5" />}
+                Add
+              </label>
+            </li>
+          ) : null}
+        </ul>
+      </div>
+      {picker}
+      <p className="text-xs text-muted-foreground">
+        {rest.length > 0
+          ? "The cover is what people see first. Tap another photo to make it the cover."
+          : "This photo is the cover. Add more and tap one to change it."}
+      </p>
+    </div>
+  );
+}
+
+function RemoveButton({ onClick, disabled }: { onClick: () => void; disabled: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label="Remove this photo"
+      title="Remove this photo"
+      className="absolute top-1 right-1 grid size-6 place-items-center rounded-full bg-black/60 text-white transition-colors hover:bg-destructive disabled:opacity-50"
+    >
+      <X className="size-3.5" />
+    </button>
   );
 }
 
@@ -262,6 +358,18 @@ function StoryRow({ story }: { story: AdminRepairStory }) {
     solution: story.solution,
   });
 
+  // Photo changes on a posted repair are saved straight away.
+  function photoChange(run: () => Promise<{ ok: true } | { ok: false; error: string }>, done: string) {
+    start(async () => {
+      const res = await run();
+      if (!res.ok) toast.error(res.error);
+      else {
+        toast.success(done);
+        router.refresh();
+      }
+    });
+  }
+
   function save(formData: FormData) {
     start(async () => {
       const res = await updateRepairStory(story.id, formData);
@@ -289,62 +397,89 @@ function StoryRow({ story }: { story: AdminRepairStory }) {
 
   return (
     <li className="overflow-hidden rounded-2xl bg-secondary">
-      <div className="relative">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={story.photos[0]} alt="" className="aspect-[16/10] w-full object-cover" />
-        <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-xs font-bold text-white">
-          <Camera className="size-3" /> {story.photos.length}
-        </span>
-      </div>
       {editing ? (
-        <form action={save} className="space-y-3 p-3">
-          <StoryFields fields={fields} onChange={setFields} idPrefix={`edit-${story.id}`} />
-          <div className="flex gap-2">
-            <Button type="submit" size="sm" disabled={pending}>
-              {pending ? <Loader2 className="size-4 animate-spin" /> : null} Save
-            </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)} disabled={pending}>
-              Cancel
-            </Button>
+        <div className="space-y-4 p-3">
+          <div className="space-y-2">
+            <p className="text-sm font-medium">Photos</p>
+            <PhotoTiles
+              inputId={`photos-${story.id}`}
+              photos={story.photos.map((url) => ({ key: url, url }))}
+              busy={pending}
+              canAdd={story.photos.length < MAX_PHOTOS}
+              canRemoveLast={false}
+              onAdd={(files) => {
+                const data = new FormData();
+                for (const f of files) data.append("photos", f);
+                photoChange(() => addRepairStoryPhotos(story.id, data), files.length === 1 ? "Photo added." : "Photos added.");
+              }}
+              onMakeCover={(url) => photoChange(() => setRepairStoryCover(story.id, url), "Cover changed.")}
+              onRemove={(url) => {
+                if (!window.confirm("Remove this photo from the repair?")) return;
+                photoChange(() => removeRepairStoryPhoto(story.id, url), "Photo removed.");
+              }}
+            />
           </div>
-        </form>
-      ) : (
-        <div className="space-y-1 p-3">
-          <div className="flex items-start gap-2">
-            <div className="min-w-0 flex-1">
-              <p className="truncate font-bold">{story.device}</p>
-              <p className="text-xs text-muted-foreground">{story.when}</p>
+          <form action={save} className="space-y-3">
+            <StoryFields fields={fields} onChange={setFields} idPrefix={`edit-${story.id}`} />
+            <div className="flex gap-2">
+              <Button type="submit" size="sm" disabled={pending}>
+                {pending ? <Loader2 className="size-4 animate-spin" /> : null} Save text
+              </Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)} disabled={pending}>
+                Done
+              </Button>
             </div>
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              onClick={() => setEditing(true)}
-              disabled={pending}
-              className="size-8 shrink-0"
-              aria-label="Edit the text"
-            >
-              <Pencil className="size-4" />
-            </Button>
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              disabled={pending}
-              onClick={remove}
-              className="size-8 shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
-              aria-label="Remove from website"
-            >
-              {pending ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
-            </Button>
-          </div>
-          <p className="line-clamp-2 text-sm">
-            <span className="font-semibold text-warning">Problem:</span> {story.issue}
-          </p>
-          <p className="line-clamp-2 text-sm">
-            <span className="font-semibold text-success">We did:</span> {story.solution}
-          </p>
+          </form>
         </div>
+      ) : (
+        <>
+          <div className="relative">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={story.photos[0]} alt="" className="aspect-[16/10] w-full object-cover" />
+            <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-xs font-bold text-primary-foreground">
+              <Star className="size-3 fill-current" /> Cover
+            </span>
+            <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-xs font-bold text-white">
+              <Camera className="size-3" /> {story.photos.length}
+            </span>
+          </div>
+          <div className="space-y-1 p-3">
+            <div className="flex items-start gap-2">
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-bold">{story.device}</p>
+                <p className="text-xs text-muted-foreground">{story.when}</p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setEditing(true)}
+                disabled={pending}
+                className="h-8 shrink-0 px-2.5"
+              >
+                <Pencil className="size-4" /> Edit
+              </Button>
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                disabled={pending}
+                onClick={remove}
+                className="size-8 shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                aria-label="Remove from website"
+              >
+                {pending ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
+              </Button>
+            </div>
+            <p className="line-clamp-2 text-sm">
+              <span className="font-semibold text-warning">Problem:</span> {story.issue}
+            </p>
+            <p className="line-clamp-2 text-sm">
+              <span className="font-semibold text-success">We did:</span> {story.solution}
+            </p>
+            <p className="pt-1 text-xs text-muted-foreground">Edit to change the cover, or add and remove photos.</p>
+          </div>
+        </>
       )}
     </li>
   );
