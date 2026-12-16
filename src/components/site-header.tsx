@@ -10,7 +10,7 @@ import { MobileNav } from "@/components/mobile-nav";
 
 // Visitors get the pitch; the anchors all live on the landing page.
 const guestLinks = [
-  { href: "/#services", label: "Services" },
+  { href: "/#get-a-price", label: "Get a price" },
   { href: "/track", label: "Track repair" },
   { href: "/shop", label: "Shop" },
   { href: "/#find-us", label: "Find us" },

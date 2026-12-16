@@ -358,7 +358,6 @@ export function FixFlow({
 
   if (step === "group") {
     question = "What happened to your phone?";
-    lead = "Pick the closest one. Asking is free, and you can tell us more later.";
     body = (
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
         {PROBLEM_GROUPS.map((g) => (
@@ -676,12 +675,7 @@ export function FixFlow({
             >
               <ChevronLeft className="size-5" /> Back
             </button>
-          ) : (
-            <span className="shrink-0 rounded-full bg-primary/10 px-3 py-1.5 text-sm font-bold text-primary">
-              <span className="sm:hidden">Free</span>
-              <span className="hidden sm:inline">Free · 1 minute</span>
-            </span>
-          )}
+          ) : null}
           <ol className="flex flex-1 gap-1.5" aria-label={`Step ${at + 1} of ${order.length}`}>
             {phases.map((p) => {
               const first = order.indexOf(p.steps[0]);
@@ -747,13 +741,6 @@ export function FixFlow({
           </div>
         </form>
 
-        {step === "group" ? (
-          <p className="mt-5 flex items-start gap-2 text-sm text-muted-foreground">
-            <ShieldCheck className="mt-0.5 size-4 shrink-0 text-success" />
-            Free to ask, no account needed. We only start if you say OK.
-          </p>
-        ) : null}
-
         {/* On a phone the top row has no room, so Start over sits here. */}
         {history.length > 0 ? (
           <button
@@ -768,8 +755,8 @@ export function FixFlow({
 
       {/* Side card on wide screens: the phone taking shape as they answer. */}
       <aside className="hidden space-y-4 lg:sticky lg:top-24 lg:block">
-        <div className="overflow-hidden rounded-[28px] bg-primary p-6 text-primary-foreground">
-          <div className="grid h-44 place-items-center rounded-[20px] bg-primary-foreground/10">
+        <div className="overflow-hidden rounded-[28px] bg-card p-6">
+          <div className="grid h-44 place-items-center rounded-[20px] bg-secondary">
             {a.brand ? (
               <DeviceArt
                 key={`${a.brand}|${a.model}`}
@@ -778,7 +765,7 @@ export function FixFlow({
                 className="h-36 animate-in zoom-in-90 fade-in duration-300"
               />
             ) : (
-              <Smartphone className="size-20 opacity-40" strokeWidth={1.25} />
+              <Smartphone className="size-20 text-muted-foreground/50" strokeWidth={1.25} />
             )}
           </div>
           <dl className="mt-5 space-y-3 text-sm">
@@ -1191,8 +1178,8 @@ function Chip({ icon: Icon, children }: { icon?: LucideIcon; children: ReactNode
 function SummaryRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
-      <dt className="text-xs font-semibold tracking-wide uppercase opacity-70">{label}</dt>
-      <dd className="mt-0.5 font-bold">{children ?? <span className="opacity-50">Not picked yet</span>}</dd>
+      <dt className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{label}</dt>
+      <dd className="mt-0.5 font-bold">{children ?? <span className="text-muted-foreground/70">Not picked yet</span>}</dd>
     </div>
   );
 }
@@ -1204,7 +1191,7 @@ function FreeNote() {
       {[
         "Sending a request is free. So is picking the problem and phone.",
         "We call or WhatsApp you to talk it through and give you a price.",
-        "Only if you're OK with it do we start. No pressure.",
+        "Only if you're OK with it do we start.",
       ].map((t) => (
         <li key={t} className="flex items-start gap-2.5">
           <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-success text-white">

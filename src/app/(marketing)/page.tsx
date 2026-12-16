@@ -8,12 +8,12 @@ import {
   type ShopInfo,
 } from "@/lib/settings";
 import { SITE_URL } from "@/lib/config";
-import { SITE_IMAGES, type SiteImage } from "@/lib/site-images";
+import { SITE_IMAGES } from "@/lib/site-images";
 import { telHref } from "@/lib/phone";
 import { Button } from "@/components/ui/button";
 import { WhatsAppIcon } from "@/components/whatsapp";
 import { TestimonialsSection } from "@/components/testimonials-section";
-import { cn, jsonLdScript } from "@/lib/utils";
+import { jsonLdScript } from "@/lib/utils";
 import { devicePhotoMap } from "@/lib/device-photos";
 import { popularModels } from "@/lib/popular-models";
 import { FixFlow } from "@/components/fix-flow/fix-flow";
@@ -85,10 +85,6 @@ export default async function HomePage() {
       <div className="mx-auto max-w-6xl space-y-4 px-4 pt-20 pb-16 sm:space-y-5 sm:pt-28">
         {/* ── Hero: the promise, one button, proof ─────────────── */}
         <HomeHero
-          town={town}
-          open={open}
-          hours={shop.hours}
-          phone={shop.phone}
           chat={chat}
           warrantyDays={shop.warrantyDays}
           proof={proof}
@@ -98,12 +94,9 @@ export default async function HomePage() {
         {/* ── Fix my phone: one question at a time ─────────────── */}
         <section id="get-a-price" aria-labelledby="get-a-price-title" className="scroll-mt-24 space-y-3 pt-6 sm:pt-10">
           <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1 px-1">
-            <div>
-              <p className="text-sm font-bold text-primary">Free, no obligation · about 1 minute</p>
-              <h2 id="get-a-price-title" className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
-                Get your free price
-              </h2>
-            </div>
+            <h2 id="get-a-price-title" className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
+              Get your free price
+            </h2>
             <Link
               href="/track"
               className="shrink-0 text-sm font-bold text-foreground underline-offset-4 hover:underline"
@@ -153,42 +146,6 @@ export default async function HomePage() {
             ) : null}
           </section>
         ) : null}
-
-        {/* ── Services ─────────────────────────────────────────── */}
-        <section id="services" className="scroll-mt-24">
-          <div className="mt-6 mb-4 px-1 sm:mt-10 sm:mb-5">
-            <h2 className="font-display text-2xl font-extrabold tracking-tight text-balance sm:text-4xl">
-              We fix the board, not just the screen.
-            </h2>
-            <p className="mt-2 max-w-2xl text-base text-muted-foreground">
-              Chip-level repair for phones other shops send back. You get a
-              price before any work starts.
-            </p>
-          </div>
-          <div className="grid gap-4 sm:gap-5 md:grid-cols-3">
-            <ServiceCard
-              title="Chip-level board repair"
-              note="No power, no charging, no signal"
-              image={SITE_IMAGES.boardRepair}
-              tileClass="bg-ink"
-              art={<ChipArt />}
-            />
-            <ServiceCard
-              title="Screens and batteries"
-              note="Most done the same day"
-              image={SITE_IMAGES.screens}
-              tileClass="bg-primary/10"
-              art={<CrackedPhoneArt />}
-            />
-            <ServiceCard
-              title="Water damage"
-              note="Bring it in switched off, fast"
-              image={SITE_IMAGES.waterDamage}
-              tileClass="bg-primary"
-              art={<DropArt />}
-            />
-          </div>
-        </section>
 
         {/* ── Find us ──────────────────────────────────────────── */}
         <section
@@ -279,80 +236,6 @@ function TalkButtons({ shop, chat }: { shop: ShopInfo; chat: string | null }) {
         </Button>
       ) : null}
     </div>
-  );
-}
-
-function ServiceCard({
-  title,
-  note,
-  image,
-  tileClass,
-  art,
-}: {
-  title: string;
-  note: string;
-  image: SiteImage;
-  tileClass: string;
-  art: React.ReactNode;
-}) {
-  return (
-    <article className="rounded-[24px] bg-card p-3">
-      <div
-        className={cn(
-          "relative grid h-36 place-items-center overflow-hidden rounded-[18px] sm:h-40",
-          tileClass,
-        )}
-      >
-        {image.src ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={image.src} alt={image.alt} className="absolute inset-0 size-full object-cover" />
-        ) : (
-          art
-        )}
-      </div>
-      <h3 className="mt-4 px-2 text-lg font-extrabold">{title}</h3>
-      <p className="px-2 pb-2 text-sm text-muted-foreground">{note}</p>
-    </article>
-  );
-}
-
-function ChipArt() {
-  return (
-    <svg viewBox="0 0 100 80" className="h-20" aria-hidden>
-      <g className="stroke-primary" strokeWidth="3" strokeLinecap="round">
-        {[30, 40, 50, 60].map((y) => (
-          <g key={y}>
-            <line x1="18" y1={y - 5} x2="32" y2={y - 5} />
-            <line x1="68" y1={y - 5} x2="82" y2={y - 5} />
-          </g>
-        ))}
-        {[40, 47, 54, 61].map((x) => (
-          <g key={x}>
-            <line x1={x - 2} y1="8" x2={x - 2} y2="22" />
-            <line x1={x - 2} y1="58" x2={x - 2} y2="72" />
-          </g>
-        ))}
-      </g>
-      <rect x="30" y="20" width="40" height="40" rx="6" className="fill-primary" />
-    </svg>
-  );
-}
-
-function CrackedPhoneArt() {
-  return (
-    <svg viewBox="0 0 60 100" className="h-24" aria-hidden>
-      <rect x="4" y="4" width="52" height="92" rx="10" className="fill-card stroke-ink" strokeWidth="6" />
-      <path d="M24 26 L36 46 L26 58 L36 76" className="fill-none stroke-primary" strokeWidth="3" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function DropArt() {
-  return (
-    <svg viewBox="0 0 60 80" className="h-20" aria-hidden>
-      <path d="M30 4 C30 4 6 34 6 50 a24 24 0 0 0 48 0 C54 34 30 4 30 4 Z" className="fill-primary-foreground" />
-      <path d="M20 52 a10 10 0 0 0 10 10" className="fill-none stroke-primary" strokeWidth="4" strokeLinecap="round" />
-    </svg>
   );
 }
 
