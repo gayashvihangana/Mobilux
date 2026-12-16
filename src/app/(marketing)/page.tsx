@@ -226,7 +226,7 @@ export default async function HomePage() {
         </section>
       </div>
 
-      {/* Hidden until there are at least three real reviews. */}
+      {/* Shown once a review is approved, unless switched off in admin. */}
       <TestimonialsSection />
     </>
   );
