@@ -135,7 +135,7 @@ export function RepairIssueCard({
             <p className="mt-1 whitespace-pre-wrap">{issue.solution}</p>
           </div>
         ) : (
-          <p className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-destructive">
+          <p className="rounded-2xl bg-destructive/10 p-3 text-destructive">
             Unfortunately there is no way to fix this. We&apos;re sorry — if you
             accept, we&apos;ll cancel the repair and refund you for the damage.
           </p>

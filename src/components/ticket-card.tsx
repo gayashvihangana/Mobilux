@@ -4,15 +4,12 @@ import type { DeviceType, TicketStatus } from "@prisma/client";
 import { StatusBadge } from "@/components/status-badge";
 import { DeviceArt } from "@/components/device-art";
 import { devicePhotos } from "@/lib/device-photos";
-import { STATUS_PIPELINE } from "@/lib/status";
+import { REPAIR_STEPS, repairStepIndex } from "@/lib/status";
 import { cn, formatDate } from "@/lib/utils";
 
-export function ticketProgress(status: TicketStatus) {
-  if (status === "CANCELLED") return 0;
-  const index = STATUS_PIPELINE.indexOf(status);
-  return (index + 1) / STATUS_PIPELINE.length;
-}
-
+// One of the customer's repairs, as a tile: the phone, what's wrong, where it
+// is, and the six repair steps as a row of bars. Sits on a card section, so
+// it's the secondary tone.
 export async function TicketCard({
   ticket,
   href,
@@ -30,44 +27,42 @@ export async function TicketCard({
   href: string;
 }) {
   const photo = (await devicePhotos())(ticket);
-  const progress = ticketProgress(ticket.status);
-  const deviceName =
-    [ticket.brand, ticket.model].filter(Boolean).join(" ") || "Device";
+  const at = repairStepIndex(ticket.status);
+  const cancelled = ticket.status === "CANCELLED";
+  const deviceName = [ticket.brand, ticket.model].filter(Boolean).join(" ") || "Device";
 
   return (
     <Link
       href={href}
-      className="group block rounded-2xl border border-border bg-card p-5 transition-all hover:border-primary/40 hover:shadow-lg hover:shadow-primary/5"
+      className="group flex flex-col gap-4 rounded-3xl bg-secondary p-4 transition-colors hover:bg-accent sm:p-5"
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3.5">
-          <span className="grid size-12 shrink-0 place-items-center rounded-xl border border-primary/25 bg-primary/10">
-            <DeviceArt device={ticket} photo={photo} className="h-10" body="fill-primary" />
-          </span>
-          <div className="min-w-0">
-            <p className="truncate font-semibold">{deviceName}</p>
-            <p className="truncate text-sm text-muted-foreground">
-              {ticket.issueTitle}
-            </p>
-          </div>
-        </div>
-        <StatusBadge status={ticket.status} />
-      </div>
-      <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-border">
-        <div
-          className={cn(
-            "h-full rounded-full transition-all",
-            ticket.status === "CANCELLED" ? "bg-destructive" : "bg-primary",
-          )}
-          style={{ width: `${Math.round(progress * 100)}%` }}
-        />
-      </div>
-      <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
-        <span className="font-mono">{ticket.ticketNumber}</span>
-        <span className="flex items-center gap-1">
-          {formatDate(ticket.createdAt)}
-          <ChevronRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
+      <div className="flex items-start gap-3.5">
+        <span className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-2xl bg-card">
+          <DeviceArt device={ticket} photo={photo} className="h-11" />
         </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-bold">{deviceName}</p>
+          <p className="truncate text-sm text-muted-foreground">{ticket.issueTitle}</p>
+          <StatusBadge status={ticket.status} className="mt-2" />
+        </div>
+        <ChevronRight className="mt-1 size-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+      </div>
+      <div className="space-y-2">
+        <div className="flex gap-1" aria-hidden>
+          {REPAIR_STEPS.map((s, i) => (
+            <span
+              key={s}
+              className={cn(
+                "h-1.5 flex-1 rounded-full",
+                cancelled ? "bg-destructive/25" : i <= at ? "bg-primary" : "bg-border",
+              )}
+            />
+          ))}
+        </div>
+        <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground">
+          <span className="font-mono">{ticket.ticketNumber}</span>
+          <span>{formatDate(ticket.createdAt)}</span>
+        </div>
       </div>
     </Link>
   );

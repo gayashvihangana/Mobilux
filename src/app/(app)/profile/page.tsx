@@ -22,7 +22,7 @@ export default async function ProfilePage() {
   return (
     <div className="mx-auto max-w-2xl space-y-8">
       <div>
-        <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
+        <h1 className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
           My profile
         </h1>
         <p className="mt-1 text-muted-foreground">
@@ -30,8 +30,8 @@ export default async function ProfilePage() {
         </p>
       </div>
 
-      <section className="rounded-2xl border border-border bg-card p-6">
-        <h2 className="font-display text-lg font-semibold">Profile details</h2>
+      <section className="rounded-[2rem] bg-card p-6">
+        <h2 className="font-display text-lg font-extrabold">Profile details</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Shown on your repairs and bills.
         </p>
@@ -44,8 +44,8 @@ export default async function ProfilePage() {
         />
       </section>
 
-      <section className="rounded-2xl border border-border bg-card p-6">
-        <h2 className="font-display text-lg font-semibold">Password</h2>
+      <section className="rounded-[2rem] bg-card p-6">
+        <h2 className="font-display text-lg font-extrabold">Password</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Use at least 8 characters. You&apos;ll stay signed in after changing
           it.

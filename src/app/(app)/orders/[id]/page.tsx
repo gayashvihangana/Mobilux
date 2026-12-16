@@ -51,7 +51,7 @@ export default async function OrderDetailPage({
       </Link>
 
       {created && order.status === "PENDING" ? (
-        <div className="flex items-center gap-2.5 rounded-xl border border-success/30 bg-success/10 px-4 py-3 text-sm text-success">
+        <div className="flex items-center gap-2.5 rounded-2xl bg-success/10 px-4 py-3 text-sm font-semibold text-success">
           <CheckCircle2 className="size-4 shrink-0" />
           Order placed and stock reserved! Complete the bank transfer below to
           confirm it.
@@ -73,7 +73,7 @@ export default async function OrderDetailPage({
       <div className="grid gap-6 lg:grid-cols-5">
         <Card className="lg:col-span-3">
           <CardHeader>
-            <CardTitle className="font-display text-lg">Items</CardTitle>
+            <CardTitle className="font-display text-lg font-extrabold">Items</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             {order.items.map((item) => {
@@ -82,7 +82,7 @@ export default async function OrderDetailPage({
               const image = item.product.images[0];
               return (
                 <div key={item.id} className="flex items-center gap-4">
-                  <div className="relative size-16 shrink-0 overflow-hidden rounded-xl border border-border bg-muted/60">
+                  <div className="relative size-16 shrink-0 overflow-hidden rounded-2xl bg-secondary">
                     {image ? (
                       <Image
                         src={image}
