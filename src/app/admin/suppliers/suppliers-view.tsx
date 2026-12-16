@@ -16,6 +16,7 @@ import {
   Search,
   Store,
   Trash2,
+  TrendingUp,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -151,16 +152,23 @@ export function SuppliersView({
             Where to get each part<span className="hidden sm:inline">: quality, price, warranty and delivery</span>. Only staff see this.
           </p>
         </div>
-        <Button
-          size="lg"
-          className="shrink-0 px-4"
-          onClick={() => {
-            setEditing(null);
-            setOpen(true);
-          }}
-        >
-          <Plus /> Add<span className="hidden sm:inline"> supplier</span>
-        </Button>
+        <div className="flex shrink-0 gap-2">
+          <Button asChild size="lg" variant="secondary" className="px-4">
+            <Link href="/admin/market-prices" aria-label="Market prices">
+              <TrendingUp /> <span className="hidden sm:inline">Market prices</span>
+            </Link>
+          </Button>
+          <Button
+            size="lg"
+            className="px-4"
+            onClick={() => {
+              setEditing(null);
+              setOpen(true);
+            }}
+          >
+            <Plus /> Add<span className="hidden sm:inline"> supplier</span>
+          </Button>
+        </div>
       </div>
 
       <div className="flex flex-col gap-3 md:flex-row md:items-center">

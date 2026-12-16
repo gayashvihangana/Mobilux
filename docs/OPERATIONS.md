@@ -360,3 +360,25 @@ curl -i -H "Authorization: Bearer $CRON_SECRET" \
 Expect `{"ok":true,"resetAt":"..."}`. A wrong or missing secret returns 401; a
 non-demo deployment or a mismatched database returns 403 — either is the
 route refusing correctly, not a bug.
+
+## Market prices (supplier website prices)
+
+Admin → Market prices reads part prices from supplier websites for the parts
+listed under "Parts to watch". Code: `src/lib/market-sources.ts` (one reader
+per site), `src/lib/market-prices.ts` (fetching and saving).
+
+- **When it runs:** every day at 00:30 UTC (6:00 am Sri Lanka) via the
+  `/api/cron/market-prices` entry in `vercel.json`, and when staff tap
+  Refresh (at most once every 3 minutes). Opening the page never contacts
+  the sites.
+- **No secret needed.** The real shop project has no `CRON_SECRET`. The route
+  can only read public prices and skips a run if prices were refreshed in the
+  last 20 hours, so calling it by hand does nothing extra. If `CRON_SECRET`
+  is set (the demo project), it is checked. The demo never contacts the sites.
+- **A site shows "couldn't update":** its last good prices stay on screen. If
+  it says no products could be read, the site changed its pages and its
+  reader in `market-sources.ts` needs updating.
+- **Sites:** TransAsia (transasia.lk) works. mobileparts.lk refused connections
+  from outside Sri Lanka when this was built (Dec 2026); Vercel runs in the US
+  by default, so it may keep failing there. cellparts.lk is not included: it
+  puts automated visitors behind a CAPTCHA.

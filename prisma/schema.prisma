@@ -458,3 +458,36 @@ model ShopPhoto {
 
   @@index([kind, createdAt])
 }
+
+// ─── Market prices ──────────────────────────────────────────────────
+// Part prices read from supplier websites (TransAsia, mobileparts.lk), so the
+// shop can compare without opening each site. The shop keeps a short list of
+// searches ("iPhone 13 display"); every morning, or when someone taps
+// Refresh, each site is searched for each one and what it lists is saved
+// here. Nothing is fetched when a page is opened. See lib/market-prices.
+
+// One search the shop wants prices for, e.g. "iPhone 13 display".
+model PriceWatch {
+  id        String   @id @default(cuid())
+  query     String   @unique
+  createdAt DateTime @default(now())
+}
+
+// One product on one supplier website, as last seen.
+model MarketPrice {
+  id             String    @id @default(cuid())
+  source         String // key from lib/market-sources, e.g. "transasia"
+  url            String
+  name           String
+  category       String?
+  price          Decimal?  @db.Decimal(10, 2)
+  previousPrice  Decimal?  @db.Decimal(10, 2) // the price before the last change
+  priceChangedAt DateTime?
+  inStock        Boolean?
+  query          String // the search that found it
+  firstSeenAt    DateTime  @default(now())
+  lastSeenAt     DateTime  @default(now())
+
+  @@unique([source, url])
+  @@index([query])
+}
