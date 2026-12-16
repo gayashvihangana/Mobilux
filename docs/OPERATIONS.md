@@ -73,6 +73,22 @@ error, just wrong. Read in `src/lib/config.ts`.
 | `RESEND_API_KEY` | With no Gmail settings either, email silently no-ops. In-app notifications still work. |
 | `EMAIL_FROM` | Resend only: sender shown to customers. Domain must be verified in Resend — a free `*.vercel.app` address can't be. |
 
+#### When emails land in spam
+
+The site already sends each email with a plain-text copy, nothing loaded
+from other sites, and replies set to the shop's address. What's left is the
+sending account's reputation, which only time and people's clicks build:
+
+- A new Gmail account sending codes to strangers starts out distrusted.
+  Each person who opens the email in Spam and taps **Not spam** (or **Report
+  not spam**) teaches their mail provider; ask the first customers to do it.
+- Use the shop's own Gmail with its real name and photo set, not a fresh
+  throwaway account.
+- For mail that reliably reaches the inbox, buy a domain for the shop, add it
+  in Resend with the SPF, DKIM and DMARC records it gives you, set
+  `RESEND_API_KEY` and `EMAIL_FROM` (e.g. `Shop name <no-reply@yourshop.lk>`),
+  and remove the Gmail settings.
+
 ### Never set in production
 
 `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` are for the one-time admin seed only.

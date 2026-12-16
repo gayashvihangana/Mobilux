@@ -131,7 +131,7 @@ function AdminSidebar({
     <aside
       data-collapsed={collapsed || undefined}
       className={cn(
-        "group/side fixed inset-y-0 left-0 z-40 hidden flex-col overflow-x-hidden bg-ink text-ink-foreground transition-[width] lg:flex",
+        "sidebar-ink group/side fixed inset-y-0 left-0 z-40 hidden flex-col overflow-x-hidden bg-ink text-ink-foreground transition-[width] lg:flex dark:border-r dark:border-white/[0.07]",
         EASE,
         collapsed ? "w-[4.75rem]" : "w-64",
       )}

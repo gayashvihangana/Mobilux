@@ -34,6 +34,8 @@
   --ring: oklch(0.5 0.235 var(--brand-hue));
   --ink: #083262;
   --ink-foreground: #ffffff;
+  /* The admin sidebar: the brand navy by day. */
+  --sidebar: #083262;
   --success: oklch(0.527 0.137 150);
   --warning: oklch(0.554 0.147 55);
   /* Soft amber surfaces for "waiting" (the approved samples). --warning stays
@@ -82,6 +84,9 @@
      themes, a step lighter than the cards so they still stand out. */
   --ink: oklch(0.3 0.095 256);
   --ink-foreground: #ffffff;
+  /* The sidebar goes darker than the page at night (Tailwind slate-950),
+     so it frames the screen instead of glowing beside it. */
+  --sidebar: #020617;
   --success: oklch(0.723 0.16 150);
   --warning: oklch(0.75 0.155 65);
   --warning-soft: oklch(0.27 0.045 80);
@@ -467,4 +472,9 @@
   to {
     transform: scaleX(1);
   }
+}
+
+/* The admin sidebar draws with the ink colours; this swaps in its own. */
+.sidebar-ink {
+  --ink: var(--sidebar);
 }
