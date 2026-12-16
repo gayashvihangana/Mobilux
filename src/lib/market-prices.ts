@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getSetting, setSetting } from "@/lib/settings";
 import { hit } from "@/lib/rate-limit";
 import { DEMO_MODE } from "@/lib/config";
+import { popularModels } from "@/lib/popular-models";
 import { MARKET_SOURCES, nameMatches, type MarketSource, type ScrapedProduct } from "@/lib/market-sources";
 
 // Reading part prices off supplier websites. Runs once every morning (Vercel
@@ -77,6 +78,11 @@ export async function refreshMarketPrices(by: string): Promise<RefreshResult> {
     };
   }
 
+  // Nothing to look up yet: start with the parts this shop needs most.
+  if ((await prisma.priceWatch.count()) === 0) {
+    await prisma.priceWatch.createMany({ data: (await starterWatches()).map((query) => ({ query })), skipDuplicates: true });
+  }
+
   const watches = await prisma.priceWatch.findMany({ orderBy: { createdAt: "asc" }, take: MAX_WATCHES });
   const queries = watches.map((w) => w.query);
   const started = Date.now();
@@ -107,6 +113,29 @@ export async function refreshMarketPrices(by: string): Promise<RefreshResult> {
   const status: MarketStatus = { lastRunAt: now.toISOString(), lastRunBy: by, sources };
   await setSetting(STATUS_KEY, JSON.stringify(status));
   return { ok: true, status };
+}
+
+const STARTERS = 8;
+const FALLBACK_STARTERS = [
+  "iPhone 11 display",
+  "iPhone 12 display",
+  "iPhone 13 display",
+  "Galaxy A12 display",
+  "Redmi Note 12 display",
+  "iPhone 11 battery",
+];
+
+/**
+ * The first parts to watch: displays for the models this shop repairs most
+ * (taking each brand's top model in turn), or a common list for a new shop.
+ */
+async function starterWatches(): Promise<string[]> {
+  const byBrand = Object.values(await popularModels());
+  const out: string[] = [];
+  for (let i = 0; out.length < STARTERS && byBrand.some((list) => list[i]); i++) {
+    for (const list of byBrand) if (list[i] && out.length < STARTERS) out.push(`${list[i]} display`);
+  }
+  return out.length > 0 ? out : FALLBACK_STARTERS;
 }
 
 type Found = Map<string, { product: ScrapedProduct; query: string }>;

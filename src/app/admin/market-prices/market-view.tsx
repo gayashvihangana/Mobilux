@@ -154,7 +154,7 @@ export function MarketView({ initial }: { initial: View }) {
         <Button
           size="lg"
           className="shrink-0 px-4"
-          disabled={refreshing || view.demo || view.watches.length === 0}
+          disabled={refreshing || view.demo}
           onClick={refresh}
         >
           <RefreshCw className={cn(refreshing && "animate-spin")} /> {refreshing ? "Checking…" : "Refresh"}
@@ -169,8 +169,9 @@ export function MarketView({ initial }: { initial: View }) {
 
       {refreshing ? (
         <p className="flex items-center gap-2 rounded-2xl bg-primary/10 px-4 py-3 text-sm font-bold text-primary">
-          <Loader2 className="size-4 animate-spin" /> Checking {view.sources.length} websites for{" "}
-          {view.watches.length === 1 ? "1 part" : `${view.watches.length} parts`}. This can take a minute or two.
+          <Loader2 className="size-4 animate-spin" /> Checking {view.sources.length} websites
+          {view.watches.length > 0 ? ` for ${view.watches.length === 1 ? "1 part" : `${view.watches.length} parts`}` : ""}. This
+          can take a minute or two.
         </p>
       ) : null}
 
@@ -265,7 +266,8 @@ export function MarketView({ initial }: { initial: View }) {
           <TrendingUp className="mx-auto size-8 text-muted-foreground" />
           <p className="mt-3 font-bold">No parts watched yet</p>
           <p className="mt-1 text-sm text-muted-foreground">
-            Add the parts you buy most, then tap Refresh. After that they update every morning.
+            Tap <span className="font-bold text-foreground">Refresh</span> to start with displays for the phones you
+            repair most, or add your own parts above. After that, prices update every morning.
           </p>
         </div>
       ) : (
