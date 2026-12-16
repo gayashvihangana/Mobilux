@@ -93,6 +93,9 @@ export async function requestPasswordReset(
     ],
   });
   if (!delivered) {
+    // Forget the code that never went out: otherwise the one-minute resend
+    // cooldown above would answer "Try again" with "sent!" and nothing sent.
+    await prisma.passwordReset.delete({ where: { email } }).catch(() => {});
     return { error: "We couldn't send the email right now. Please try again in a moment." };
   }
 
@@ -119,7 +122,7 @@ export async function resetPassword(
   formData: FormData,
 ): Promise<ResetFormState> {
   // Defense in depth: requestPasswordReset() is already inert in demo mode
-  // (emailConfigured() is false with no RESEND_API_KEY set, so no code is
+  // (emailConfigured() is always false there, so no code is
   // ever sent), but this closes the completion step too rather than relying
   // on that alone.
   if (DEMO_MODE) {

@@ -322,8 +322,10 @@ Copy `.env.example` to `.env`. Only the first two are required.
 | `AUTH_TRUST_HOST` | | Set to `true` behind a proxy (needed on Vercel) |
 | `NEXT_PUBLIC_APP_URL` | | Canonical URL for emails, QR codes and OG tags |
 | `BLOB_READ_WRITE_TOKEN` | | Vercel Blob storage. Unset in dev → uploads go to `public/uploads` |
-| `RESEND_API_KEY` | | Transactional email. Unset → email is skipped, in-app notifications still fire |
-| `EMAIL_FROM` | | Sender shown to customers; the domain must be verified in Resend |
+| `GMAIL_USER` | | Gmail address that sends the emails (no domain needed). Used instead of Resend when set |
+| `GMAIL_APP_PASSWORD` | | A Google **App password** for that account (Google Account → Security → 2-Step Verification → App passwords) |
+| `RESEND_API_KEY` | | Transactional email via Resend. Neither this nor Gmail set → email is skipped, in-app notifications still fire |
+| `EMAIL_FROM` | | Resend only: sender shown to customers; the domain must be verified in Resend |
 | `PROD_DATABASE_URL` | | Read-only production URL, used only by `npm run db:pull` |
 
 Never commit `.env` — it's gitignored, and it holds live database credentials.
@@ -355,7 +357,9 @@ Local and production are separate databases. `db:pull` reads from
    - `AUTH_SECRET` — from `npx auth secret`
    - `AUTH_TRUST_HOST` = `true`
    - `NEXT_PUBLIC_APP_URL` — your production URL, no trailing slash
-   - `RESEND_API_KEY` and `EMAIL_FROM`, if you want the emails
+   - for emails (password reset codes, repair updates): either `GMAIL_USER`
+     and `GMAIL_APP_PASSWORD`, or `RESEND_API_KEY` and `EMAIL_FROM` if you
+     have your own domain
 4. Deploy. `vercel-build` runs `scripts/migrate-deploy.mjs` before the build,
    which derives Neon's direct (non-pooled) connection from `DATABASE_URL` and
    applies migrations — so no separate `DIRECT_URL` is needed.

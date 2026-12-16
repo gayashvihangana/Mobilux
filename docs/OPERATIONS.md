@@ -69,8 +69,9 @@ error, just wrong. Read in `src/lib/config.ts`.
 |---|---|
 | `NEXT_PUBLIC_APP_URL` | Vercel's project domain is used. Set it for a custom domain — **bill QR codes are built from this**, so a wrong value sends customers to somebody else's tracker. |
 | `BLOB_READ_WRITE_TOKEN` | Uploads fall back to local disk, which does not survive a deploy. Set it in production. |
-| `RESEND_API_KEY` | Email silently no-ops. In-app notifications still work. |
-| `EMAIL_FROM` | Sender shown to customers. Domain must be verified in Resend. |
+| `GMAIL_USER` + `GMAIL_APP_PASSWORD` | Email goes out from this Gmail account (about 500 a day) — the way to send without a domain of your own. The password is a Google App password, not the account's own. Wins over Resend when both are set. |
+| `RESEND_API_KEY` | With no Gmail settings either, email silently no-ops. In-app notifications still work. |
+| `EMAIL_FROM` | Resend only: sender shown to customers. Domain must be verified in Resend — a free `*.vercel.app` address can't be. |
 
 ### Never set in production
 
@@ -91,9 +92,10 @@ on the second, throwaway Vercel project — see [§6](#6-demo-instance-and-night
 | `CRON_SECRET` | Shared secret the nightly reset checks in its `Authorization` header. `openssl rand -base64 32`. |
 | `DEMO_DATABASE_HOST` | The demo Neon database's hostname, copied from its `DATABASE_URL`. A second, independent check that the reset route is talking to the demo database before it truncates anything. |
 
-Also leave `RESEND_API_KEY` unset here — with no key, email silently no-ops
-(see Optional, above), which is what stops the demo from ever emailing a
-stranger.
+Also leave `RESEND_API_KEY`, `GMAIL_USER` and `GMAIL_APP_PASSWORD` unset here
+— with none of them, email silently no-ops (see Optional, above), which is
+what stops the demo from ever emailing a stranger. Demo mode also turns email
+off in code, as a second guard.
 
 ---
 
@@ -321,7 +323,7 @@ no password changes, no email. See [ARCHITECTURE.md §9.1](ARCHITECTURE.md#91-pe
 3. A **fresh** `AUTH_SECRET` (`npx auth secret`) — never reuse the real shop's.
 4. Set every variable in [§1](#1-environment-variables) as normal for a fresh
    install, **plus** the three [demo-only variables](#demo-instance-only).
-   Leave `RESEND_API_KEY` unset.
+   Leave `RESEND_API_KEY`, `GMAIL_USER` and `GMAIL_APP_PASSWORD` unset.
 5. Deploy, then `npm run db:migrate` against the new `DATABASE_URL` (or let
    `vercel-build` run it — same as any other install).
 6. Seed it once by hand: `NEXT_PUBLIC_DEMO_MODE=true npm run db:seed:demo`
