@@ -77,8 +77,11 @@
   --border: oklch(0.985 0.002 247 / 8%);
   --input: oklch(0.985 0.002 247 / 12%);
   --ring: oklch(0.623 0.188 var(--brand-hue));
-  --ink: oklch(0.93 0.008 252);
-  --ink-foreground: #0b1b33;
+  /* Ink stays navy in the dark too: the admin sidebar, the "next on the
+     bench" card and the main buttons read as the brand's deep blue in both
+     themes, a step lighter than the cards so they still stand out. */
+  --ink: oklch(0.3 0.095 256);
+  --ink-foreground: #ffffff;
   --success: oklch(0.723 0.16 150);
   --warning: oklch(0.75 0.155 65);
   --warning-soft: oklch(0.27 0.045 80);

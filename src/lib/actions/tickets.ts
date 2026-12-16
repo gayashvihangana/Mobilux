@@ -1523,7 +1523,7 @@ export async function updateTicketStatus(
   });
 
   // Email is best-effort — sendEmail never throws and no-ops when
-  // RESEND_API_KEY isn't configured.
+  // email isn't configured (no Gmail or Resend settings).
   if (ticket.customer?.email && !backdated) {
     await sendEmail({
       to: ticket.customer.email,

@@ -1,9 +1,18 @@
-import { SITE_URL } from "@/lib/config";
+import nodemailer, { type Transporter } from "nodemailer";
+import { DEMO_MODE, SITE_URL } from "@/lib/config";
 import { getShopInfo, type ShopInfo } from "@/lib/settings";
 
-// Transactional email via Resend's HTTP API (no SDK needed).
-// Silently disabled until RESEND_API_KEY is set, so every call site can
-// fire-and-forget without caring whether email is configured.
+// Transactional email, sent one of two ways:
+//
+//   Gmail   — GMAIL_USER + GMAIL_APP_PASSWORD. For a shop without a domain
+//             of its own: mail goes out from that Gmail account (about 500
+//             a day). The password is a Google "App password", never the
+//             account's real one. Wins when both are set.
+//   Resend  — RESEND_API_KEY (+ EMAIL_FROM on a domain verified in Resend).
+//
+// Silently disabled when neither is set, so every call site can
+// fire-and-forget without caring whether email is configured. Never on in
+// the demo, which must not email strangers whatever its settings say.
 //
 // The shop's name, tagline and contact line are read from Settings on every
 // send (cached, so it costs nothing) rather than baked in at build time — an
@@ -20,8 +29,32 @@ type EmailInput = {
   cta?: { label: string; url: string };
 };
 
+function gmailCredentials() {
+  const user = process.env.GMAIL_USER?.trim();
+  // Google shows app passwords in groups of four ("abcd efgh ijkl mnop");
+  // pasted as shown, the spaces aren't part of it.
+  const pass = process.env.GMAIL_APP_PASSWORD?.replace(/\s+/g, "");
+  return user && pass ? { user, pass } : null;
+}
+
 export function emailConfigured() {
-  return !!process.env.RESEND_API_KEY;
+  if (DEMO_MODE) return false;
+  return !!gmailCredentials() || !!process.env.RESEND_API_KEY;
+}
+
+// One connection setup per server instance, not per email.
+let gmail: Transporter | null = null;
+function gmailTransport(auth: { user: string; pass: string }) {
+  gmail ??= nodemailer.createTransport({
+    service: "gmail",
+    auth,
+    // Fail in seconds, not nodemailer's two minutes: someone is waiting on
+    // "Sending code…", and a blocked mail port should become a clear error.
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 15_000,
+  });
+  return gmail;
 }
 
 // Returns whether the email was accepted for delivery. Callers that only
@@ -34,10 +67,31 @@ export async function sendEmail({
   details,
   cta,
 }: EmailInput): Promise<boolean> {
-  const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey) return false;
+  if (!emailConfigured()) return false;
 
   const shop = await getShopInfo();
+  const html = renderHtml({ heading, lines, details, cta }, shop);
+
+  const gmailAuth = gmailCredentials();
+  if (gmailAuth) {
+    try {
+      await gmailTransport(gmailAuth).sendMail({
+        // Gmail always sends as the signed-in account; only the name shown
+        // beside it is ours to choose.
+        from: { name: shop.name, address: gmailAuth.user },
+        to,
+        subject,
+        html,
+      });
+      return true;
+    } catch (error) {
+      // Email must never break the action that triggered it.
+      console.error("sendEmail (Gmail) failed:", error);
+      return false;
+    }
+  }
+
+  const apiKey = process.env.RESEND_API_KEY!;
   const from = process.env.EMAIL_FROM ?? `${shop.name} <onboarding@resend.dev>`;
 
   try {
@@ -51,7 +105,7 @@ export async function sendEmail({
         from,
         to: [to],
         subject,
-        html: renderHtml({ heading, lines, details, cta }, shop),
+        html,
       }),
     });
     if (!res.ok) {
