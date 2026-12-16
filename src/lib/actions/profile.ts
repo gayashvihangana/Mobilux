@@ -40,25 +40,12 @@ export async function updateProfile(
     return { fieldErrors: parsed.error.flatten().fieldErrors };
   }
 
-  let avatarUrl: string | undefined;
-  const avatar = formData.get("avatar");
-  if (avatar instanceof File && avatar.size > 0) {
-    if (!avatar.type.startsWith("image/")) {
-      return { error: "Avatar must be an image." };
-    }
-    const uploaded = await saveUploads([avatar], "avatars", 1);
-    if (uploaded.error || !uploaded.urls?.length) {
-      return { error: uploaded.error ?? "Could not save the avatar." };
-    }
-    avatarUrl = uploaded.urls[0];
-  }
-
+  // The photo has its own editor and actions below.
   const updated = await prisma.user.update({
     where: { id: user.id },
     data: {
       name: parsed.data.name,
       phone: parsed.data.phone || null,
-      ...(avatarUrl ? { avatarUrl } : {}),
     },
     select: { name: true, avatarUrl: true },
   });
@@ -72,6 +59,45 @@ export async function updateProfile(
   revalidatePath("/dashboard");
 
   return { success: true };
+}
+
+// ── Profile photo ────────────────────────────────────────────────────
+// Set from the photo editor, which crops in the browser and sends one small
+// square picture; saved on its own, not with the rest of the profile.
+
+export type AvatarResult = { ok: true; url: string | null } | { ok: false; error: string };
+
+async function setAvatar(userId: string, avatarUrl: string | null): Promise<AvatarResult> {
+  const updated = await prisma.user.update({
+    where: { id: userId },
+    data: { avatarUrl },
+    select: { name: true, avatarUrl: true },
+  });
+  // The menus read the photo from the session, so refresh it there too.
+  await updateSession({ user: { name: updated.name, image: updated.avatarUrl } });
+  revalidatePath("/", "layout");
+  return { ok: true, url: updated.avatarUrl };
+}
+
+export async function updateAvatar(formData: FormData): Promise<AvatarResult> {
+  const user = await actionUser();
+  if (!user) return { ok: false, error: "Not signed in." };
+  const photo = formData.get("avatar");
+  if (!(photo instanceof File) || photo.size === 0) return { ok: false, error: "Choose a photo first." };
+  if (!["image/jpeg", "image/png", "image/webp"].includes(photo.type)) {
+    return { ok: false, error: "Use a JPG, PNG or WebP picture." };
+  }
+  const uploaded = await saveUploads([photo], "avatars", 1);
+  if (uploaded.error || !uploaded.urls?.length) {
+    return { ok: false, error: uploaded.error ?? "We couldn't save that photo." };
+  }
+  return setAvatar(user.id, uploaded.urls[0]);
+}
+
+export async function removeAvatar(): Promise<AvatarResult> {
+  const user = await actionUser();
+  if (!user) return { ok: false, error: "Not signed in." };
+  return setAvatar(user.id, null);
 }
 
 const passwordSchema = z
