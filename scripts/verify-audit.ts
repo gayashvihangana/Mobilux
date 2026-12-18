@@ -68,6 +68,8 @@ const TARGETS: { file: string; fn: string }[] = [
   { file: "tickets.ts", fn: "undoRepairIssueDecision" },
   { file: "tickets.ts", fn: "withdrawRepairIssue" },
   { file: "tickets.ts", fn: "respondRepairIssue" },
+  { file: "extra-work.ts", fn: "respondExtraWork" },
+  { file: "extra-work.ts", fn: "withdrawExtraWork" },
   { file: "payments.ts", fn: "reviewPayment" },
   { file: "discounts.ts", fn: "deleteDiscountRule" },
   { file: "products.ts", fn: "deleteProduct" },

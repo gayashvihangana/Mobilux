@@ -56,7 +56,10 @@ export default async function DashboardPage() {
     prisma.repairTicket.findMany({
       where: { customerId: session.user.id },
       orderBy: { createdAt: "desc" },
-      include: { issues: { where: { status: "PENDING" }, select: { id: true } } },
+      include: {
+        issues: { where: { status: "PENDING" }, select: { id: true } },
+        extraWork: { where: { status: "PENDING" }, select: { id: true } },
+      },
     }),
     prisma.discountRule.findMany({
       where: { active: true },
@@ -79,18 +82,21 @@ export default async function DashboardPage() {
   }
 
   const active = tickets.filter((t) => ACTIVE_STATUSES.includes(t.status));
+  // A damage issue or extra work the customer hasn't answered yet.
+  const needsAnswer = (t: (typeof tickets)[number]) =>
+    t.issues.length > 0 || t.extraWork.length > 0;
   const readyCount = tickets.filter((t) => READY.includes(t.status)).length;
 
   // The repair to put first: one waiting on the customer's answer, then one
   // ready to collect, then whichever is furthest along.
   const lead =
-    active.find((t) => t.issues.length > 0) ??
+    active.find(needsAnswer) ??
     active.find((t) => READY.includes(t.status)) ??
     [...active].sort((a, b) => statusRank(b.status) - statusRank(a.status))[0] ??
     null;
   const leadLabel = !lead
     ? null
-    : lead.issues.length > 0
+    : needsAnswer(lead)
       ? "Needs your answer"
       : READY.includes(lead.status)
         ? "Ready to collect"
@@ -133,7 +139,7 @@ export default async function DashboardPage() {
               <span
                 className={cn(
                   "self-start rounded-full px-3 py-1.5 text-xs font-bold",
-                  lead.issues.length > 0 ? "bg-warning text-white" : "bg-ink-foreground text-ink",
+                  needsAnswer(lead) ? "bg-warning text-white" : "bg-ink-foreground text-ink",
                 )}
               >
                 {leadLabel}
@@ -142,7 +148,7 @@ export default async function DashboardPage() {
                 {deviceName(lead)}
               </h2>
               <p className="max-w-[30ch] text-base text-ink-foreground/80 sm:max-w-[38ch]">
-                {lead.issues.length > 0
+                {needsAnswer(lead)
                   ? "We found something during the repair. Open it to choose what happens next."
                   : STATUS_META[lead.status].description}
               </p>

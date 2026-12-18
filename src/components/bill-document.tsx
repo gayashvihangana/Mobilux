@@ -65,6 +65,8 @@ export function BillDocument({
   // Only issues the customer was actually told about belong on the bill.
   const billIssues = ticket.issues.filter((i) => i.note.trim().length > 0);
   const showRepairIssue = show.repairIssue && billIssues.length > 0;
+  const declinedWork = ticket.extraWork.filter((w) => w.status === "DECLINED");
+  const showDeclinedWork = show.extraWork && declinedWork.length > 0;
   const phone = ticket.customerPhone || ticket.customer?.phone || null;
   const showPayBlock = !bill.isSettled && show.payment && bill.balance > 0;
 
@@ -270,6 +272,24 @@ export function BillDocument({
             </div>
           )}
         </div>
+
+        {/* ── Found during the repair, left as the customer asked ─── */}
+        {showDeclinedWork ? (
+          <div className="mt-6 break-inside-avoid rounded-lg border-l-[3px] border-neutral-400 bg-neutral-50 p-4">
+            <p className={LABEL}>Found during the repair, not repaired</p>
+            <div className="mt-2 space-y-3">
+              {declinedWork.map((w, i) => (
+                <div key={i}>
+                  <p className="leading-relaxed whitespace-pre-wrap text-neutral-700">{w.problem}</p>
+                  <p className="mt-1 text-xs text-neutral-500">
+                    We offered to fix this ({w.solution}) and the customer chose not to. It is not
+                    part of this repair or its warranty.
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
 
         {/* ── Issue during the repair (free-of-charge work) ─── */}
         {showRepairIssue ? (

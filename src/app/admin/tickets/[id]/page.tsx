@@ -15,13 +15,16 @@ import { parseReceivedItems } from "@/lib/received-items";
 import { parseParts, partsTotalCost, partsWithCosts, partsWithFallback } from "@/lib/parts";
 import { normaliseItems, warrantyEndDate, type BillTicket } from "@/lib/bill";
 import { issueChip } from "@/lib/repair-issue";
+import { extraWorkWhatsApp, toExtraWorkView } from "@/lib/extra-work";
 import { telHref, whatsappHref } from "@/lib/phone";
 import { fillMessage, getShopInfo } from "@/lib/settings";
+import { SITE_URL } from "@/lib/config";
 import { cn, formatDate, formatLKR } from "@/lib/utils";
 import { requireStaff } from "@/lib/auth-guard";
 import { phoneKey } from "@/lib/repair-claim";
 import { can } from "@/lib/permissions";
 import { EditableStatusHistory } from "./editable-status-history";
+import { ExtraWorkPanel } from "./extra-work-panel";
 import { RepairDetails, type WarrantyLine } from "./repair-details";
 import { MainAction, RepairMenu } from "./repair-actions";
 import {
@@ -79,6 +82,7 @@ export default async function AdminTicketDetailPage({
         },
         statusUpdates: { orderBy: { createdAt: "desc" } },
         issues: { orderBy: { reportedAt: "asc" } },
+        extraWork: { orderBy: { reportedAt: "asc" } },
         payments: { orderBy: { createdAt: "desc" } },
       },
     }),
@@ -162,7 +166,37 @@ export default async function AdminTicketDetailPage({
   // For reading: a single part with no cost of its own takes the repair's
   // saved parts cost (older repairs only kept the total).
   const partsShown = partsWithCosts(ticket);
-  const chip = issueChip(ticket.issues, ticket.refunded);
+  const extraWork = ticket.extraWork.map(toExtraWorkView);
+  const extraPending = extraWork.some((w) => w.status === "PENDING");
+  const issuePending = ticket.issues.some((i) => i.status === "PENDING");
+  // The quote written out for WhatsApp. Account holders answer on their
+  // repair page; walk-ins get the tracking link and reply on WhatsApp.
+  const extraWorkWhatsapp = Object.fromEntries(
+    extraWork
+      .filter((w) => w.status === "PENDING")
+      .map((w) => [
+        w.id,
+        phone
+          ? whatsappHref(
+              phone,
+              extraWorkWhatsApp({
+                firstName,
+                deviceName,
+                ticketNumber: ticket.ticketNumber,
+                problem: w.problem,
+                solution: w.solution,
+                parts: w.parts,
+                price: w.price,
+                shopName: shop.name,
+                link: ticket.customerId ? `${SITE_URL}/repairs/${ticket.id}` : link,
+              }),
+            )
+          : null,
+      ]),
+  );
+  const chip = extraPending
+    ? { label: "Extra work: waiting for customer" }
+    : issueChip(ticket.issues, ticket.refunded);
 
   // What the shop found while diagnosing: the latest note on that step.
   const diagnosis =
@@ -264,6 +298,7 @@ export default async function AdminTicketDetailPage({
               status={ticket.status}
               deviceName={deviceName}
               estimatedCost={estimatedCost}
+              paused={extraPending}
               tone="onPrimary"
               className="hidden md:inline-flex"
             />
@@ -305,7 +340,7 @@ export default async function AdminTicketDetailPage({
             ticket.statusUpdates.find((u) => u.status !== "CANCELLED")?.status ??
             null
           }
-          issuePending={ticket.issues.some((i) => i.status === "PENDING")}
+          issuePending={issuePending || extraPending}
         />
       </section>
 
@@ -549,6 +584,21 @@ export default async function AdminTicketDetailPage({
       {/* ── Everything else ─────────────────────────────────────── */}
       <div className="grid gap-4 lg:grid-cols-5">
         <div className="min-w-0 space-y-4 lg:col-span-3">
+          <section id="extra-work" className="min-w-0 scroll-mt-20 rounded-3xl bg-card p-5 sm:p-6">
+            <h2 className="font-display text-lg font-extrabold">Found another problem</h2>
+            <p className="mt-1 mb-4 text-sm text-muted-foreground">
+              Another fault that isn&apos;t our doing and wasn&apos;t part of the job? Don&apos;t fix
+              it yet: quote it, and the customer approves or declines.
+            </p>
+            <ExtraWorkPanel
+              ticketId={ticket.id}
+              status={ticket.status}
+              items={extraWork}
+              whatsapp={extraWorkWhatsapp}
+              issuePending={issuePending}
+            />
+          </section>
+
           <section className="min-w-0 rounded-3xl bg-card p-5 sm:p-6">
             <h2 className="font-display text-lg font-extrabold">Problem during repair</h2>
             <p className="mt-1 mb-4 text-sm text-muted-foreground">
@@ -630,6 +680,7 @@ export default async function AdminTicketDetailPage({
             status={ticket.status}
             deviceName={deviceName}
             estimatedCost={estimatedCost}
+            paused={extraPending}
             tone="primary"
             className="w-full"
           />
