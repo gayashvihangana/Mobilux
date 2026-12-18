@@ -136,7 +136,7 @@ export function PartsEditor({
           <Plus className="size-4" /> {addLabel}
         </Button>
       </div>
-      <p className="text-xs text-muted-foreground">{hint}</p>
+      {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
 
       <div className="space-y-2">
         {rows.map((row, i) => (

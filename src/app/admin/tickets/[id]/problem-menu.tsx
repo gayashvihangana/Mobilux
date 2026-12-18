@@ -26,7 +26,8 @@ function Choice({
   icon: LucideIcon;
   tone: "primary" | "warning";
   title: string;
-  hint: string;
+  /** Why it can't be used right now; null when it can. */
+  hint: string | null;
 }) {
   return (
     <>
@@ -40,9 +41,11 @@ function Choice({
       </span>
       <span className="min-w-0 flex-1">
         <span className="block leading-tight font-bold">{title}</span>
-        <span className="mt-0.5 block text-xs font-normal whitespace-normal text-muted-foreground">
-          {hint}
-        </span>
+        {hint ? (
+          <span className="mt-0.5 block text-xs font-normal whitespace-normal text-muted-foreground">
+            {hint}
+          </span>
+        ) : null}
       </span>
     </>
   );
@@ -76,7 +79,7 @@ export function ProblemMenu({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" sideOffset={8} className="w-[min(20rem,calc(100vw-2rem))]">
           <DropdownMenuItem
-            className="min-h-14 gap-3 py-2"
+            className="gap-3 py-2"
             disabled={!!extraWorkBlocked}
             onSelect={() => setDialog("extra")}
           >
@@ -84,11 +87,11 @@ export function ProblemMenu({
               icon={SearchCheck}
               tone="primary"
               title="Found another problem"
-              hint={extraWorkBlocked ?? "Not our doing, not part of the job. Ask the customer first."}
+              hint={extraWorkBlocked}
             />
           </DropdownMenuItem>
           <DropdownMenuItem
-            className="min-h-14 gap-3 py-2"
+            className="gap-3 py-2"
             disabled={!!issueBlocked}
             onSelect={() => setDialog("issue")}
           >
@@ -96,7 +99,7 @@ export function ProblemMenu({
               icon={TriangleAlert}
               tone="warning"
               title="Report an issue (our mistake)"
-              hint={issueBlocked ?? "The device was harmed or damaged at the shop."}
+              hint={issueBlocked}
             />
           </DropdownMenuItem>
         </DropdownMenuContent>
