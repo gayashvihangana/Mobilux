@@ -45,7 +45,7 @@ import {
 } from "@/lib/bill";
 import { BANK_DETAILS } from "@/lib/config";
 import { whatsappHref } from "@/lib/phone";
-import { extraWorkBillLabel } from "@/lib/extra-work";
+import { extraWorkBillLabel, inspectionBillLabel } from "@/lib/extra-work";
 import { cn, formatDate, formatLKR } from "@/lib/utils";
 import {
   generateBill,
@@ -165,10 +165,11 @@ function seedRows(bill: BillTicket): Row[] {
     );
   }
   const rows: Row[] = [];
-  // Approved extra work is already inside the repair's price and parts: it
-  // gets its own line (taken out of the first one), and its parts aren't
-  // listed again as lines of their own.
+  // Approved extra work and agreed inspection fees are already inside the
+  // repair's price: each gets its own line (taken out of the first one), and
+  // approved work's parts aren't listed again as lines of their own.
   const extras = bill.extraWork.filter((w) => w.status === "APPROVED");
+  const fees = bill.extraWork.filter((w) => w.chargedFee > 0);
   const extraParts = extras.flatMap((w) => w.parts);
   const parts = (bill.partsUsed ?? "")
     .split(",")
@@ -182,13 +183,15 @@ function seedRows(bill: BillTicket): Row[] {
     });
   for (const part of parts) rows.push(newRow(part, ""));
   const base = bill.finalCost ?? bill.estimatedCost ?? "";
-  const extraTotal = extras.reduce((sum, w) => sum + w.price, 0);
+  const extraTotal =
+    extras.reduce((sum, w) => sum + w.price, 0) + fees.reduce((sum, w) => sum + w.chargedFee, 0);
   rows.unshift(
     newRow(
       parts.length > 0 ? "Labour" : bill.solution?.trim() || bill.issueTitle || "Repair",
       base !== "" && extraTotal > 0 ? String(Math.max(0, Number(base) - extraTotal)) : base,
     ),
   );
+  for (const w of fees) rows.push(newRow(inspectionBillLabel(w), String(w.chargedFee)));
   for (const w of extras) rows.push(newRow(extraWorkBillLabel(w), String(w.price)));
   return rows;
 }

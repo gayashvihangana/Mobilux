@@ -45,9 +45,13 @@ enum RepairIssueStatus {
 
 // Extra work found during the repair — see the ExtraWork model.
 enum ExtraWorkStatus {
-  PENDING // quoted — waiting for the customer to approve; the repair is paused
+  INSPECT_ASKED // asked to inspect the cause — waiting for the customer; paused
+  INSPECTING // customer allowed it (any fee is on the repair) — staff inspecting; paused
+  INSPECT_DECLINED // customer didn't want it inspected — original repair only
+  UNFIXABLE // inspected, and it can't be fixed — original repair only
+  PENDING // fix quoted — waiting for the customer to approve; paused
   APPROVED // customer approved — the price and parts are added to the repair
-  DECLINED // customer said no — only the original repair is done
+  DECLINED // customer said no to the fix — only the original repair is done
 }
 
 enum PaymentMethod {
@@ -215,24 +219,31 @@ model RepairIssue {
 
 // Another fault found while repairing, that the shop didn't cause and the
 // customer didn't ask us to fix (e.g. the battery is replaced and now the
-// charging port turns out to be dead). Never done without asking: the shop
-// quotes a fix and price, the repair pauses, and the customer approves (the
-// price goes on the bill, the parts into the repair's parts) or declines
-// (only the original repair is done, and the bill says the fault was found
-// and left as it was).
+// charging port turns out to be dead). Never done without asking. Either the
+// shop first asks to inspect the cause (optionally for a fee), then quotes;
+// or it quotes a fix and price straight away. The repair is paused until it
+// is settled. Approved: the price goes on the bill, the parts into the
+// repair's parts. Declined: only the original repair is done, and the bill
+// says the fault was found and left as it was.
 model ExtraWork {
-  id         String          @id @default(cuid())
-  ticketId   String
-  ticket     RepairTicket    @relation(fields: [ticketId], references: [id], onDelete: Cascade)
-  status     ExtraWorkStatus @default(PENDING)
-  problem    String // what we found
-  solution   String // what we'd do about it
+  id            String          @id @default(cuid())
+  ticketId      String
+  ticket        RepairTicket    @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  status        ExtraWorkStatus @default(PENDING)
+  problem       String // what we noticed
+  // Asked to inspect the cause first (rather than quoting a fix straight
+  // away), and what that costs the customer if they allow it.
+  inspection    Boolean         @default(false)
+  inspectionFee Decimal?        @db.Decimal(10, 2)
+  finding       String? // what the inspection found
+  solution      String? // what we'd do about it; null until it's quoted
   // PartEntry[] = [{ part, supplier?, cost? }]. The customer sees the part
   // names; supplier and cost stay with the shop.
-  parts      Json?
-  price      Decimal         @db.Decimal(10, 2) // the extra price quoted to the customer
-  reportedAt DateTime        @default(now())
-  resolvedAt DateTime? // when the customer (or staff on their behalf) answered
+  parts         Json?
+  price         Decimal?        @db.Decimal(10, 2) // the extra price quoted; null until quoted
+  reportedAt    DateTime        @default(now())
+  quotedAt      DateTime? // when the fix and price were sent
+  resolvedAt    DateTime? // when it was settled (the customer's last answer, or found unfixable)
 
   @@index([ticketId])
 }

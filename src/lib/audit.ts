@@ -46,6 +46,10 @@ export const ACTION_LABELS: Record<string, string> = {
   "repairIssue.withdraw": "Withdrew a reported issue",
   "repairIssue.declined": "Repair cancelled — refund owed",
   "extraWork.report": "Quoted extra work to a customer",
+  "extraWork.inspectAllowed": "Inspection of a found problem allowed",
+  "extraWork.inspectDeclined": "Inspection of a found problem declined",
+  "extraWork.quote": "Quoted a fix after inspecting",
+  "extraWork.unfixable": "Closed a found problem as unfixable",
   "extraWork.approved": "Extra work approved",
   "extraWork.declined": "Extra work declined",
   "extraWork.withdraw": "Took back an extra-work request",
@@ -96,8 +100,15 @@ export function describeAuditMeta(
     case "repairIssue.withdraw":
     case "repairIssue.declined":
     case "extraWork.withdraw":
+    case "extraWork.unfixable":
+    case "extraWork.inspectDeclined":
       return str(m.ticketNumber) ?? "";
+    case "extraWork.inspectAllowed":
+      return [str(m.ticketNumber), str(m.inspectionFee) && m.inspectionFee !== 0 && `LKR ${m.inspectionFee}`]
+        .filter(Boolean)
+        .join(" — ");
     case "extraWork.report":
+    case "extraWork.quote":
     case "extraWork.approved":
     case "extraWork.declined":
       return [str(m.ticketNumber), str(m.price) && `LKR ${m.price}`].filter(Boolean).join(" — ");

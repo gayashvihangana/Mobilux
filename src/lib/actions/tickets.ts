@@ -38,6 +38,7 @@ import {
   type PartEntry,
 } from "@/lib/parts";
 import { ISSUE_REPORTABLE_STATUSES } from "@/lib/repair-issue";
+import { OPEN_EXTRA_WORK } from "@/lib/extra-work";
 import {
   BILL_SHOW_DEFAULT_KEY,
   getShopInfo,
@@ -1436,12 +1437,12 @@ async function rewindTicketStatus(
 // paused: steps can't move forward (going back, or cancelling, still can).
 async function pausedForExtraWork(ticketId: string): Promise<boolean> {
   const pending = await prisma.extraWork.count({
-    where: { ticketId, status: "PENDING" },
+    where: { ticketId, status: { in: OPEN_EXTRA_WORK } },
   });
   return pending > 0;
 }
 const PAUSED_MESSAGE =
-  "Paused: the customer hasn't answered the extra work yet. Record their answer first.";
+  "Paused: finish the other problem you found first (the customer's answer, or your inspection).";
 
 export async function updateTicketStatus(
   _prev: TicketFormState,
@@ -2085,12 +2086,12 @@ export async function reportRepairIssue(
       model: true,
       customer: { select: { name: true, email: true } },
       issues: { where: { status: "PENDING" }, take: 1, select: { id: true } },
-      extraWork: { where: { status: "PENDING" }, take: 1, select: { id: true } },
+      extraWork: { where: { status: { in: OPEN_EXTRA_WORK } }, take: 1, select: { id: true } },
     },
   });
   if (!ticket) return { error: "Ticket not found." };
   if (ticket.extraWork.length > 0) {
-    return { error: "The customer hasn't answered the extra work yet. Record their answer first." };
+    return { error: "Finish the other problem you found (on this repair) first." };
   }
   if (!ISSUE_REPORTABLE_STATUSES.includes(ticket.status)) {
     return { error: "Issues can only be reported while the device is at the shop." };

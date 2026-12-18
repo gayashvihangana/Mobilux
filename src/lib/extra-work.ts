@@ -4,9 +4,14 @@ import { formatLKR } from "@/lib/utils";
 
 // Extra work: another fault found during the repair that the shop didn't
 // cause and the customer didn't ask us to fix (the battery is replaced, the
-// phone turns on, and now it won't charge). We never fix it without asking:
-// the shop quotes a fix, its parts and a price, the repair pauses, and the
-// customer approves or declines. See the ExtraWork model.
+// phone turns on, and now it won't charge). We never touch it without asking.
+//
+// Two ways in:
+//   inspect first:  INSPECT_ASKED → INSPECTING → PENDING → APPROVED / DECLINED
+//                        ↘ INSPECT_DECLINED      ↘ UNFIXABLE
+//   fix known:      PENDING → APPROVED / DECLINED
+//
+// While it's open (asked, inspecting or quoted) the repair is paused.
 
 // The device has to be at the shop, with the repair not yet handed back.
 export const EXTRA_WORK_STATUSES: TicketStatus[] = [
@@ -18,36 +23,65 @@ export const EXTRA_WORK_STATUSES: TicketStatus[] = [
   "READY_FOR_PICKUP",
 ];
 
-/** An ExtraWork row as the pages use it: price as a number, parts parsed. */
+/** Not settled yet: the repair waits while any of these is open. */
+export const OPEN_EXTRA_WORK: ExtraWorkStatus[] = ["INSPECT_ASKED", "INSPECTING", "PENDING"];
+
+/** Waiting on the customer (rather than on the shop). */
+export const AWAITING_CUSTOMER: ExtraWorkStatus[] = ["INSPECT_ASKED", "PENDING"];
+
+/** The customer allowed the inspection, so any fee is owed. */
+export function inspectionCharged(w: {
+  inspection: boolean;
+  status: ExtraWorkStatus;
+}): boolean {
+  return w.inspection && w.status !== "INSPECT_ASKED" && w.status !== "INSPECT_DECLINED";
+}
+
+/** An ExtraWork row as the pages use it: money as numbers, parts parsed. */
 export type ExtraWorkView = {
   id: string;
   status: ExtraWorkStatus;
   problem: string;
-  solution: string;
+  inspection: boolean;
+  inspectionFee: number | null;
+  finding: string | null;
+  solution: string | null;
   parts: PartEntry[];
-  price: number;
+  price: number | null;
   reportedAt: Date;
+  quotedAt: Date | null;
   resolvedAt: Date | null;
 };
+
+type Money = Prisma.Decimal | number | string | null;
+const num = (v: Money) => (v === null ? null : Number(v));
 
 export function toExtraWorkView(row: {
   id: string;
   status: ExtraWorkStatus;
   problem: string;
-  solution: string;
+  inspection: boolean;
+  inspectionFee: Money;
+  finding: string | null;
+  solution: string | null;
   parts: Prisma.JsonValue | null;
-  price: Prisma.Decimal | number | string;
+  price: Money;
   reportedAt: Date;
+  quotedAt: Date | null;
   resolvedAt: Date | null;
 }): ExtraWorkView {
   return {
     id: row.id,
     status: row.status,
     problem: row.problem,
+    inspection: row.inspection,
+    inspectionFee: num(row.inspectionFee),
+    finding: row.finding,
     solution: row.solution,
     parts: parseParts(row.parts),
-    price: Number(row.price),
+    price: num(row.price),
     reportedAt: row.reportedAt,
+    quotedAt: row.quotedAt,
     resolvedAt: row.resolvedAt,
   };
 }
@@ -62,41 +96,68 @@ export function partNames(parts: PartEntry[]): string {
   return parts.map((p) => p.part).join(", ");
 }
 
-// The WhatsApp message staff send with the quote. Written to read well on a
-// phone: what we found, what we'd do, the price, and how to answer.
+const feeText = (fee: number | null) =>
+  fee && fee > 0 ? `Inspection fee: ${formatLKR(fee)}` : "Checking it is free of charge.";
+
+// The WhatsApp message staff send at whichever step is waiting on the
+// customer. Written to read well on a phone, ending with how to answer.
 export function extraWorkWhatsApp(input: {
+  work: ExtraWorkView;
   firstName: string;
   deviceName: string;
   ticketNumber: string;
-  problem: string;
-  solution: string;
-  parts: PartEntry[];
-  price: number;
   shopName: string;
   /** The repair page (account holders) or tracking link (walk-ins). */
   link: string;
-}): string {
-  const lines = [
+}): string | null {
+  const { work } = input;
+  const opening = `While repairing your ${input.deviceName} (${input.ticketNumber}), we found another problem that is not part of the repair you asked for:`;
+  let body: string[];
+  if (work.status === "INSPECT_ASKED") {
+    body = [
+      opening,
+      work.problem,
+      "",
+      "We'd like to inspect it to find the cause. After that we'll tell you what's wrong, how to fix it and the price, before doing anything.",
+      feeText(work.inspectionFee),
+      "",
+      "Can we inspect it? Reply YES, or NO and we'll finish only the original repair. The repair is on hold until you answer.",
+    ];
+  } else if (work.status === "PENDING") {
+    body = [
+      ...(work.inspection
+        ? [`We inspected the other problem on your ${input.deviceName} (${input.ticketNumber}).`]
+        : [opening, work.problem]),
+      ...(work.finding ? [`What we found: ${work.finding}`] : []),
+      "",
+      `What we suggest: ${work.solution ?? ""}`,
+      ...(work.parts.length > 0 ? [`Parts: ${partNames(work.parts)}`] : []),
+      `Extra cost: ${formatLKR(work.price ?? 0)}`,
+      "",
+      "We won't do this without your OK, and the repair is on hold until you answer. Reply YES to go ahead, or NO and we'll finish only the original repair.",
+    ];
+  } else {
+    return null;
+  }
+  return [
     `Hi ${input.firstName},`,
     "",
-    `While repairing your ${input.deviceName} (${input.ticketNumber}), we found another problem that is not part of the repair you asked for:`,
-    input.problem,
-    "",
-    `What we suggest: ${input.solution}`,
-    ...(input.parts.length > 0 ? [`Parts: ${partNames(input.parts)}`] : []),
-    `Extra cost: ${formatLKR(input.price)}`,
-    "",
-    "We won't do this without your OK, and the repair is on hold until you answer. Reply YES to go ahead, or NO and we'll finish only the original repair.",
+    ...body,
     "",
     input.link,
     "",
     `Thank you, ${input.shopName}`,
-  ];
-  return lines.join("\n");
+  ].join("\n");
 }
 
-// The line the approved work adds to an itemised bill.
-export function extraWorkBillLabel(work: { solution: string }): string {
-  const label = work.solution.trim();
+// The line approved work adds to an itemised bill.
+export function extraWorkBillLabel(work: { solution: string | null }): string {
+  const label = (work.solution ?? "Extra repair").trim();
   return label.length > 120 ? `${label.slice(0, 117)}…` : label;
+}
+
+// The line an allowed inspection adds to an itemised bill. Kept short: what
+// was inspected is written on the repair page and in the messages.
+export function inspectionBillLabel(_work: { problem: string }): string {
+  return "Inspection fee";
 }

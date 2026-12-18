@@ -9,7 +9,7 @@ import {
   renderToBuffer,
 } from "@react-pdf/renderer";
 import { billQuote, WARRANTY_TERMS } from "@/lib/config";
-import { computeBill, invoiceNumber, type BillPayTo, type BillTicket } from "@/lib/bill";
+import { computeBill, invoiceNumber, leftAloneNotes, type BillPayTo, type BillTicket } from "@/lib/bill";
 import { formatDate, formatPhoneIntl, formatTime } from "@/lib/utils";
 import type { BillShopInfo } from "@/components/bill-document";
 
@@ -94,7 +94,7 @@ function BillPdf({
     bill.warrantyItems.length === 0 && show.warranty && !!ticket.warrantyPeriod;
   const billIssues = ticket.issues.filter((i) => i.note.trim().length > 0);
   const showRepairIssue = show.repairIssue && billIssues.length > 0;
-  const declinedWork = ticket.extraWork.filter((w) => w.status === "DECLINED");
+  const declinedWork = leftAloneNotes(ticket.extraWork);
   const showDeclinedWork = show.extraWork && declinedWork.length > 0;
   const showPayBlock = !bill.isSettled && show.payment && bill.balance > 0;
   const showQr = show.track && !!trackQr;
@@ -282,10 +282,7 @@ function BillPdf({
             {declinedWork.map((w, i) => (
               <View key={i} style={{ marginTop: i ? 6 : 0 }}>
                 <Text style={s.text}>{w.problem}</Text>
-                <Text style={[s.small, s.muted]}>
-                  We offered to fix this ({w.solution}) and the customer chose not to. It is not part
-                  of this repair or its warranty.
-                </Text>
+                <Text style={[s.small, s.muted]}>{w.note}</Text>
               </View>
             ))}
           </View>

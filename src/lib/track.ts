@@ -1,4 +1,5 @@
 import "server-only";
+import type { ExtraWorkStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
 // Public repair tracker lookups.
@@ -35,7 +36,10 @@ const PUBLIC_SELECT = {
   },
   // Only whether an answer is owed: the details and price go to the
   // customer directly (WhatsApp or their account), not on a public link.
-  extraWork: { where: { status: "PENDING" }, select: { id: true } },
+  extraWork: {
+    where: { status: { in: ["INSPECT_ASKED", "INSPECTING", "PENDING"] as ExtraWorkStatus[] } },
+    select: { status: true },
+  },
 } as const;
 
 export type PublicTicket = NonNullable<

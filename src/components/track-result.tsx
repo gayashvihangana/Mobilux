@@ -45,7 +45,9 @@ export async function TrackResult({
   };
 
   const issuePending = ticket.issues.some((i) => i.status === "PENDING");
+  // Paused while it's open; the notice only while the answer is theirs.
   const extraPending = ticket.extraWork.length > 0;
+  const extraAsking = ticket.extraWork.some((w) => w.status !== "INSPECTING");
   const extraHref = shopWhatsappLink(
     shopInfo,
     `Hi ${shopInfo.name}! About the other problem you found on my repair ${ticket.ticketNumber}: `,
@@ -97,13 +99,13 @@ export async function TrackResult({
         </div>
       </div>
 
-      {extraPending ? (
+      {extraAsking ? (
         <div className="rounded-2xl border border-warning/30 bg-warning/10 p-6">
           <h3 className="font-semibold">We found another problem: your answer needed</h3>
           <p className="mt-1 text-sm text-muted-foreground">
             While repairing your device we found another fault that wasn&apos;t part of the job. We
-            sent you what it is and the price. We won&apos;t fix it without your OK, and the repair
-            is on hold until you tell us yes or no.
+            sent you the details. We won&apos;t do anything without your OK, and the repair is on
+            hold until you tell us yes or no.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             {extraHref ? (

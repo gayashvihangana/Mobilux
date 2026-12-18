@@ -190,11 +190,37 @@ export type BillIssue = {
 export type BillExtraWork = {
   status: ExtraWorkStatus;
   problem: string;
-  solution: string;
+  finding: string | null;
+  solution: string | null;
+  /** The quoted price; 0 until quoted. */
   price: number;
+  /** An inspection fee the customer agreed to (already in the price); 0 if none. */
+  chargedFee: number;
   /** Part names it needed: already folded into the repair's parts. */
   parts: string[];
 };
+
+/** Found-and-left-alone problems, as the bill words them. */
+export function leftAloneNotes(
+  extraWork: BillExtraWork[],
+): { problem: string; note: string }[] {
+  const tail = " It is not part of this repair or its warranty.";
+  return extraWork.flatMap((w) => {
+    if (w.status === "DECLINED") {
+      return [{
+        problem: w.problem,
+        note: `${w.finding ? `We inspected it: ${w.finding} ` : ""}We offered to fix it (${w.solution ?? "quoted"}) and the customer chose not to.${tail}`,
+      }];
+    }
+    if (w.status === "INSPECT_DECLINED") {
+      return [{ problem: w.problem, note: `We offered to inspect it and the customer chose not to.${tail}` }];
+    }
+    if (w.status === "UNFIXABLE") {
+      return [{ problem: w.problem, note: `We inspected it and it can't be fixed: ${w.finding ?? ""}${tail}` }];
+    }
+    return [];
+  });
+}
 
 export type BillTicket = {
   id: string;

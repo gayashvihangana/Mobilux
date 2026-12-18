@@ -1,3 +1,4 @@
+import { AWAITING_CUSTOMER } from "@/lib/extra-work";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -58,7 +59,7 @@ export default async function DashboardPage() {
       orderBy: { createdAt: "desc" },
       include: {
         issues: { where: { status: "PENDING" }, select: { id: true } },
-        extraWork: { where: { status: "PENDING" }, select: { id: true } },
+        extraWork: { where: { status: { in: AWAITING_CUSTOMER } }, select: { id: true } },
       },
     }),
     prisma.discountRule.findMany({
