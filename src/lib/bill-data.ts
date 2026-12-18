@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { parseParts } from "@/lib/parts";
+import { inspectionCharged } from "@/lib/extra-work";
 import {
   parseBillPayments,
   resolveBillShow,
@@ -24,7 +25,7 @@ export async function fetchBillTicket(
     include: {
       customer: { select: { name: true, email: true, phone: true } },
       issues: { orderBy: { reportedAt: "asc" } },
-      extraWork: { where: { status: { not: "PENDING" } }, orderBy: { reportedAt: "asc" } },
+      extraWork: { orderBy: { reportedAt: "asc" } },
       payments: {
         where: { status: "PAID" },
         orderBy: { createdAt: "asc" },
@@ -80,7 +81,10 @@ export async function fetchBillTicket(
         status: w.status,
         problem: w.problem,
         solution: w.solution,
-        price: Number(w.price),
+        finding: w.finding,
+        price: w.price !== null ? Number(w.price) : 0,
+        chargedFee:
+          inspectionCharged(w) && w.inspectionFee !== null ? Number(w.inspectionFee) : 0,
         parts: parseParts(w.parts).map((p) => p.part),
       })),
       // Null when the shop has never chosen a layout for this bill — the

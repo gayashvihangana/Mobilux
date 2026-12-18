@@ -2,6 +2,7 @@ import { billQuote, WARRANTY_TERMS } from "@/lib/config";
 import {
   computeBill,
   invoiceNumber,
+  leftAloneNotes,
   type BillPayTo,
   type BillTicket,
 } from "@/lib/bill";
@@ -65,7 +66,7 @@ export function BillDocument({
   // Only issues the customer was actually told about belong on the bill.
   const billIssues = ticket.issues.filter((i) => i.note.trim().length > 0);
   const showRepairIssue = show.repairIssue && billIssues.length > 0;
-  const declinedWork = ticket.extraWork.filter((w) => w.status === "DECLINED");
+  const declinedWork = leftAloneNotes(ticket.extraWork);
   const showDeclinedWork = show.extraWork && declinedWork.length > 0;
   const phone = ticket.customerPhone || ticket.customer?.phone || null;
   const showPayBlock = !bill.isSettled && show.payment && bill.balance > 0;
@@ -281,10 +282,7 @@ export function BillDocument({
               {declinedWork.map((w, i) => (
                 <div key={i}>
                   <p className="leading-relaxed whitespace-pre-wrap text-neutral-700">{w.problem}</p>
-                  <p className="mt-1 text-xs text-neutral-500">
-                    We offered to fix this ({w.solution}) and the customer chose not to. It is not
-                    part of this repair or its warranty.
-                  </p>
+                  <p className="mt-1 text-xs text-neutral-500">{w.note}</p>
                 </div>
               ))}
             </div>

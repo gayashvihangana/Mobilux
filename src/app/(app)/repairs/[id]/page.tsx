@@ -26,7 +26,7 @@ import { formatDate } from "@/lib/utils";
 import { PaymentCard } from "./payment-card";
 import { RepairIssueCard } from "./issue-card";
 import { ExtraWorkCard } from "./extra-work-card";
-import { forCustomer, toExtraWorkView } from "@/lib/extra-work";
+import { OPEN_EXTRA_WORK, forCustomer, toExtraWorkView } from "@/lib/extra-work";
 
 export const metadata: Metadata = {
   title: "Repair details",
@@ -86,7 +86,7 @@ export default async function RepairDetailPage({
   const extraWork = ticket.extraWork.map((w) => forCustomer(toExtraWorkView(w)));
   const issuePending =
     ticket.issues.some((i) => i.status === "PENDING") ||
-    extraWork.some((w) => w.status === "PENDING");
+    extraWork.some((w) => OPEN_EXTRA_WORK.includes(w.status));
 
   // Ask for a review once the repair is done — but only the first time.
   const done = DONE_TICKET_STATUSES.includes(ticket.status);

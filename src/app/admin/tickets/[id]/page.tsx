@@ -14,8 +14,14 @@ import { DEVICE_TYPES, isRewind, prevStatus, statusLabel } from "@/lib/status";
 import { parseReceivedItems } from "@/lib/received-items";
 import { parseParts, partsTotalCost, partsWithCosts, partsWithFallback } from "@/lib/parts";
 import { normaliseItems, warrantyEndDate, type BillTicket } from "@/lib/bill";
-import { issueChip } from "@/lib/repair-issue";
-import { extraWorkWhatsApp, toExtraWorkView } from "@/lib/extra-work";
+import { ISSUE_REPORTABLE_STATUSES, issueChip } from "@/lib/repair-issue";
+import {
+  AWAITING_CUSTOMER,
+  EXTRA_WORK_STATUSES,
+  OPEN_EXTRA_WORK,
+  extraWorkWhatsApp,
+  toExtraWorkView,
+} from "@/lib/extra-work";
 import { telHref, whatsappHref } from "@/lib/phone";
 import { fillMessage, getShopInfo } from "@/lib/settings";
 import { SITE_URL } from "@/lib/config";
@@ -25,6 +31,7 @@ import { phoneKey } from "@/lib/repair-claim";
 import { can } from "@/lib/permissions";
 import { EditableStatusHistory } from "./editable-status-history";
 import { ExtraWorkPanel } from "./extra-work-panel";
+import { ProblemMenu } from "./problem-menu";
 import { RepairDetails, type WarrantyLine } from "./repair-details";
 import { MainAction, RepairMenu } from "./repair-actions";
 import {
@@ -167,35 +174,49 @@ export default async function AdminTicketDetailPage({
   // saved parts cost (older repairs only kept the total).
   const partsShown = partsWithCosts(ticket);
   const extraWork = ticket.extraWork.map(toExtraWorkView);
-  const extraPending = extraWork.some((w) => w.status === "PENDING");
+  // Asked, inspecting or quoted: the repair is paused until it's settled.
+  const extraPending = extraWork.some((w) => OPEN_EXTRA_WORK.includes(w.status));
+  const extraWaiting = extraWork.find((w) => AWAITING_CUSTOMER.includes(w.status)) ?? null;
   const issuePending = ticket.issues.some((i) => i.status === "PENDING");
-  // The quote written out for WhatsApp. Account holders answer on their
+  // The question written out for WhatsApp. Account holders answer on their
   // repair page; walk-ins get the tracking link and reply on WhatsApp.
   const extraWorkWhatsapp = Object.fromEntries(
-    extraWork
-      .filter((w) => w.status === "PENDING")
-      .map((w) => [
-        w.id,
-        phone
-          ? whatsappHref(
-              phone,
-              extraWorkWhatsApp({
-                firstName,
-                deviceName,
-                ticketNumber: ticket.ticketNumber,
-                problem: w.problem,
-                solution: w.solution,
-                parts: w.parts,
-                price: w.price,
-                shopName: shop.name,
-                link: ticket.customerId ? `${SITE_URL}/repairs/${ticket.id}` : link,
-              }),
-            )
-          : null,
-      ]),
+    extraWork.map((work) => {
+      const text = extraWorkWhatsApp({
+        work,
+        firstName,
+        deviceName,
+        ticketNumber: ticket.ticketNumber,
+        shopName: shop.name,
+        link: ticket.customerId ? `${SITE_URL}/repairs/${ticket.id}` : link,
+      });
+      return [work.id, phone && text ? whatsappHref(phone, text) : null];
+    }),
   );
+  // Why each kind of problem can't be raised right now (null: it can).
+  const atShop = EXTRA_WORK_STATUSES.includes(ticket.status);
+  const extraWorkBlocked = !atShop
+    ? "Only while the device is at the shop."
+    : extraPending
+      ? "Finish the other problem you found first."
+      : issuePending
+        ? "An issue is waiting for the customer."
+        : null;
+  const issueBlocked = !ISSUE_REPORTABLE_STATUSES.includes(ticket.status)
+    ? "Only while the device is at the shop."
+    : issuePending
+      ? "An issue is already waiting for the customer."
+      : extraPending
+        ? "Finish the other problem you found first."
+        : ticket.issues.some((i) => i.status === "DECLINED")
+          ? "This repair was cancelled over an issue."
+          : null;
   const chip = extraPending
-    ? { label: "Extra work: waiting for customer" }
+    ? {
+        label: extraWaiting
+          ? "Found a problem: waiting for customer"
+          : "Found a problem: inspect it",
+      }
     : issueChip(ticket.issues, ticket.refunded);
 
   // What the shop found while diagnosing: the latest note on that step.
@@ -302,6 +323,14 @@ export default async function AdminTicketDetailPage({
               tone="onPrimary"
               className="hidden md:inline-flex"
             />
+            {!terminal ? (
+              <ProblemMenu
+                ticketId={ticket.id}
+                extraWorkBlocked={extraWorkBlocked}
+                issueBlocked={issueBlocked}
+                className="bg-black/15 text-primary-foreground hover:bg-black/25"
+              />
+            ) : null}
             <Button
               asChild
               size="lg"

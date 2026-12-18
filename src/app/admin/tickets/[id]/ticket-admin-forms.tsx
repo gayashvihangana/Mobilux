@@ -1283,24 +1283,35 @@ export function LinkCustomerForm({
 // bent frame…). The report goes straight to the customer with either a
 // free-of-charge fix to accept, or — when no fix is possible — an offer
 // to cancel with a refund for the damage.
-function ReportIssueDialog({
+export function ReportIssueDialog({
   ticketId,
   another = false,
+  open: openProp,
+  onOpenChange,
 }: {
   ticketId: string;
   /** A previous issue has already been resolved on this repair. */
   another?: boolean;
+  /** Controlled from a menu: no button of its own. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const controlled = openProp !== undefined;
+  const open = controlled ? openProp : ownOpen;
+  const setOpen = (v: boolean) => (controlled ? onOpenChange?.(v) : setOwnOpen(v));
   const [state, formAction, pending] = useActionState(reportRepairIssue, null);
   useSuccessToast(state, "Issue reported — customer notified.");
 
+  const closeOnSuccess = useRef(setOpen);
+  closeOnSuccess.current = setOpen;
   useEffect(() => {
-    if (state?.success) setOpen(false);
+    if (state?.success) closeOnSuccess.current(false);
   }, [state]);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
+      {controlled ? null : (
       <DialogTrigger asChild>
         {another ? (
           <Button
@@ -1326,6 +1337,7 @@ function ReportIssueDialog({
           </Button>
         )}
       </DialogTrigger>
+      )}
       <DialogContent>
         <form action={formAction} className="space-y-4">
           <input type="hidden" name="ticketId" value={ticketId} />
