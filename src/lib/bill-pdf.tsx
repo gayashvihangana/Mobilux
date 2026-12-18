@@ -94,6 +94,8 @@ function BillPdf({
     bill.warrantyItems.length === 0 && show.warranty && !!ticket.warrantyPeriod;
   const billIssues = ticket.issues.filter((i) => i.note.trim().length > 0);
   const showRepairIssue = show.repairIssue && billIssues.length > 0;
+  const declinedWork = ticket.extraWork.filter((w) => w.status === "DECLINED");
+  const showDeclinedWork = show.extraWork && declinedWork.length > 0;
   const showPayBlock = !bill.isSettled && show.payment && bill.balance > 0;
   const showQr = show.track && !!trackQr;
 
@@ -272,6 +274,22 @@ function BillPdf({
             </View>
           )}
         </View>
+
+        {/* Found during the repair, left as the customer asked */}
+        {showDeclinedWork ? (
+          <View style={[s.box, { marginTop: 16, borderLeftWidth: 2.5, borderLeftColor: C.muted }]} wrap={false}>
+            <Text style={s.label}>Found during the repair, not repaired</Text>
+            {declinedWork.map((w, i) => (
+              <View key={i} style={{ marginTop: i ? 6 : 0 }}>
+                <Text style={s.text}>{w.problem}</Text>
+                <Text style={[s.small, s.muted]}>
+                  We offered to fix this ({w.solution}) and the customer chose not to. It is not part
+                  of this repair or its warranty.
+                </Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
 
         {/* Issue during the repair */}
         {showRepairIssue ? (

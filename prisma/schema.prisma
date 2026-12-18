@@ -43,6 +43,13 @@ enum RepairIssueStatus {
   DECLINED // customer declined (or no fix existed) — cancelled, refund owed
 }
 
+// Extra work found during the repair — see the ExtraWork model.
+enum ExtraWorkStatus {
+  PENDING // quoted — waiting for the customer to approve; the repair is paused
+  APPROVED // customer approved — the price and parts are added to the repair
+  DECLINED // customer said no — only the original repair is done
+}
+
 enum PaymentMethod {
   PAYHERE
   BANK_TRANSFER
@@ -169,6 +176,9 @@ model RepairTicket {
   // than one (another mishap after the first was fixed), so they're rows.
   issues              RepairIssue[]
   refunded            Boolean        @default(false) // a refund was agreed for damage
+  // Other faults found during the repair that the shop didn't cause — quoted
+  // to the customer and only done with their approval. See ExtraWork.
+  extraWork           ExtraWork[]
   statusUpdates       StatusUpdate[]
   payments            Payment[]
   testimonials        Testimonial[]
@@ -199,6 +209,30 @@ model RepairIssue {
   reportedAt DateTime          @default(now())
   resolvedAt DateTime? // when the customer (or shop on their behalf) decided
   createdAt  DateTime          @default(now())
+
+  @@index([ticketId])
+}
+
+// Another fault found while repairing, that the shop didn't cause and the
+// customer didn't ask us to fix (e.g. the battery is replaced and now the
+// charging port turns out to be dead). Never done without asking: the shop
+// quotes a fix and price, the repair pauses, and the customer approves (the
+// price goes on the bill, the parts into the repair's parts) or declines
+// (only the original repair is done, and the bill says the fault was found
+// and left as it was).
+model ExtraWork {
+  id         String          @id @default(cuid())
+  ticketId   String
+  ticket     RepairTicket    @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  status     ExtraWorkStatus @default(PENDING)
+  problem    String // what we found
+  solution   String // what we'd do about it
+  // PartEntry[] = [{ part, supplier?, cost? }]. The customer sees the part
+  // names; supplier and cost stay with the shop.
+  parts      Json?
+  price      Decimal         @db.Decimal(10, 2) // the extra price quoted to the customer
+  reportedAt DateTime        @default(now())
+  resolvedAt DateTime? // when the customer (or staff on their behalf) answered
 
   @@index([ticketId])
 }

@@ -33,6 +33,9 @@ const PUBLIC_SELECT = {
     orderBy: { createdAt: "desc" },
     select: { id: true, status: true, createdAt: true },
   },
+  // Only whether an answer is owed: the details and price go to the
+  // customer directly (WhatsApp or their account), not on a public link.
+  extraWork: { where: { status: "PENDING" }, select: { id: true } },
 } as const;
 
 export type PublicTicket = NonNullable<

@@ -54,6 +54,7 @@ export function MainAction({
   estimatedCost,
   tone,
   className,
+  paused = false,
 }: {
   ticketId: string;
   status: TicketStatus;
@@ -61,6 +62,8 @@ export function MainAction({
   estimatedCost: number | null;
   tone: "onPrimary" | "primary";
   className?: string;
+  /** Extra work is waiting for the customer's answer: no next step yet. */
+  paused?: boolean;
 }) {
   const label = NEXT_STEP_ACTION[status];
   if (!label || TERMINAL.includes(status)) return null;
@@ -68,6 +71,14 @@ export function MainAction({
     tone === "onPrimary"
       ? "bg-primary-foreground text-primary hover:bg-primary-foreground/90"
       : undefined;
+
+  if (paused) {
+    return (
+      <Button asChild size="lg" className={cn(toneClass, className)}>
+        <a href="#extra-work">Paused: waiting for customer</a>
+      </Button>
+    );
+  }
 
   if (status === "SUBMITTED") {
     return (

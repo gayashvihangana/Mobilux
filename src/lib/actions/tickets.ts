@@ -1432,6 +1432,17 @@ async function rewindTicketStatus(
   return { success: true };
 }
 
+// While the customer hasn't answered a quote for extra work, the repair is
+// paused: steps can't move forward (going back, or cancelling, still can).
+async function pausedForExtraWork(ticketId: string): Promise<boolean> {
+  const pending = await prisma.extraWork.count({
+    where: { ticketId, status: "PENDING" },
+  });
+  return pending > 0;
+}
+const PAUSED_MESSAGE =
+  "Paused: the customer hasn't answered the extra work yet. Record their answer first.";
+
 export async function updateTicketStatus(
   _prev: TicketFormState,
   formData: FormData,
@@ -1477,6 +1488,9 @@ export async function updateTicketStatus(
   // "ready for pickup" followed by "being repaired" reads as chaos.
   if (isRewind(ticket.status, status as TicketStatus)) {
     return rewindTicketStatus(ticket, status as TicketStatus, note);
+  }
+  if (status !== "CANCELLED" && (await pausedForExtraWork(ticketId))) {
+    return { error: PAUSED_MESSAGE };
   }
 
   // Entered late: the step goes on the day it really happened, after the
@@ -1761,6 +1775,9 @@ export async function moveTicket(input: {
   if (!ticket) return { ok: false, error: "Repair not found." };
   if (isRewind(ticket.status, input.status)) {
     return { ok: false, error: "This repair has already moved on. Refresh the page." };
+  }
+  if (input.status !== "CANCELLED" && (await pausedForExtraWork(input.ticketId))) {
+    return { ok: false, error: PAUSED_MESSAGE };
   }
   // Check a late step's day before saving anything else.
   const timing = await stepInstant(input.ticketId, input.at);
@@ -2068,9 +2085,13 @@ export async function reportRepairIssue(
       model: true,
       customer: { select: { name: true, email: true } },
       issues: { where: { status: "PENDING" }, take: 1, select: { id: true } },
+      extraWork: { where: { status: "PENDING" }, take: 1, select: { id: true } },
     },
   });
   if (!ticket) return { error: "Ticket not found." };
+  if (ticket.extraWork.length > 0) {
+    return { error: "The customer hasn't answered the extra work yet. Record their answer first." };
+  }
   if (!ISSUE_REPORTABLE_STATUSES.includes(ticket.status)) {
     return { error: "Issues can only be reported while the device is at the shop." };
   }

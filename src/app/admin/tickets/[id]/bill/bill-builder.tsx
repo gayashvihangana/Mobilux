@@ -45,6 +45,7 @@ import {
 } from "@/lib/bill";
 import { BANK_DETAILS } from "@/lib/config";
 import { whatsappHref } from "@/lib/phone";
+import { extraWorkBillLabel } from "@/lib/extra-work";
 import { cn, formatDate, formatLKR } from "@/lib/utils";
 import {
   generateBill,
@@ -97,6 +98,7 @@ const PRINT_TOGGLES: { key: keyof BillShow; label: string }[] = [
   { key: "solution", label: "Work done" },
   { key: "technician", label: "Technician" },
   { key: "repairIssue", label: "Issue during the repair" },
+  { key: "extraWork", label: "Problems found, not repaired" },
   { key: "notes", label: "Bill notes" },
   { key: "payment", label: "How to pay (while unpaid)" },
   { key: "track", label: "QR code" },
@@ -163,17 +165,31 @@ function seedRows(bill: BillTicket): Row[] {
     );
   }
   const rows: Row[] = [];
+  // Approved extra work is already inside the repair's price and parts: it
+  // gets its own line (taken out of the first one), and its parts aren't
+  // listed again as lines of their own.
+  const extras = bill.extraWork.filter((w) => w.status === "APPROVED");
+  const extraParts = extras.flatMap((w) => w.parts);
   const parts = (bill.partsUsed ?? "")
     .split(",")
     .map((p) => p.trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    .filter((p) => {
+      const i = extraParts.indexOf(p);
+      if (i === -1) return true;
+      extraParts.splice(i, 1);
+      return false;
+    });
   for (const part of parts) rows.push(newRow(part, ""));
+  const base = bill.finalCost ?? bill.estimatedCost ?? "";
+  const extraTotal = extras.reduce((sum, w) => sum + w.price, 0);
   rows.unshift(
     newRow(
       parts.length > 0 ? "Labour" : bill.solution?.trim() || bill.issueTitle || "Repair",
-      bill.finalCost ?? bill.estimatedCost ?? "",
+      base !== "" && extraTotal > 0 ? String(Math.max(0, Number(base) - extraTotal)) : base,
     ),
   );
+  for (const w of extras) rows.push(newRow(extraWorkBillLabel(w), String(w.price)));
   return rows;
 }
 

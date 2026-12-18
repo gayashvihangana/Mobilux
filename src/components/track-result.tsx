@@ -45,6 +45,11 @@ export async function TrackResult({
   };
 
   const issuePending = ticket.issues.some((i) => i.status === "PENDING");
+  const extraPending = ticket.extraWork.length > 0;
+  const extraHref = shopWhatsappLink(
+    shopInfo,
+    `Hi ${shopInfo.name}! About the other problem you found on my repair ${ticket.ticketNumber}: `,
+  );
 
   const issueHref = shopWhatsappLink(
     shopInfo,
@@ -87,10 +92,33 @@ export async function TrackResult({
               ticket.statusUpdates.find((u) => u.status !== "CANCELLED")
                 ?.status ?? null
             }
-            issuePending={issuePending}
+            issuePending={issuePending || extraPending}
           />
         </div>
       </div>
+
+      {extraPending ? (
+        <div className="rounded-2xl border border-warning/30 bg-warning/10 p-6">
+          <h3 className="font-semibold">We found another problem: your answer needed</h3>
+          <p className="mt-1 text-sm text-muted-foreground">
+            While repairing your device we found another fault that wasn&apos;t part of the job. We
+            sent you what it is and the price. We won&apos;t fix it without your OK, and the repair
+            is on hold until you tell us yes or no.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {extraHref ? (
+              <Button asChild size="sm">
+                <a href={extraHref} target="_blank" rel="noopener noreferrer">
+                  <MessageCircle className="size-4" /> Answer on WhatsApp
+                </a>
+              </Button>
+            ) : null}
+            <Button asChild variant="outline" size="sm">
+              <Link href={signInHref}>Sign in to decide</Link>
+            </Button>
+          </div>
+        </div>
+      ) : null}
 
       {issuePending ? (
         <div className="rounded-2xl border border-warning/30 bg-warning/10 p-6">

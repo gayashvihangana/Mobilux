@@ -1,4 +1,4 @@
-import type { RepairIssueStatus, TicketStatus } from "@prisma/client";
+import type { ExtraWorkStatus, RepairIssueStatus, TicketStatus } from "@prisma/client";
 import { BANK_DETAILS } from "@/lib/config";
 
 // One line on the itemised bill. `amount` is always the line total, so bills
@@ -143,6 +143,8 @@ export type BillShow = {
   warranty: boolean;
   /** The "issue during the repair" block — what happened and the free fix. */
   repairIssue: boolean;
+  /** Problems found during the repair that the customer chose not to fix. */
+  extraWork: boolean;
   notes: boolean;
   payment: boolean;
   track: boolean;
@@ -156,6 +158,7 @@ export const DEFAULT_BILL_SHOW: BillShow = {
   technician: true,
   warranty: false,
   repairIssue: true,
+  extraWork: true,
   notes: true,
   payment: true,
   track: true,
@@ -179,6 +182,18 @@ export type BillIssue = {
   solution: string | null;
   status: RepairIssueStatus;
   reportedAt: Date;
+};
+
+// Another fault found during the repair and quoted to the customer. An
+// approved one is already in the price (and a line of an itemised bill); a
+// declined one is printed so the bill records it was found and left alone.
+export type BillExtraWork = {
+  status: ExtraWorkStatus;
+  problem: string;
+  solution: string;
+  price: number;
+  /** Part names it needed: already folded into the repair's parts. */
+  parts: string[];
 };
 
 export type BillTicket = {
@@ -218,6 +233,7 @@ export type BillTicket = {
   // warranty line on the free fix is typed in the bill builder.
   issues: BillIssue[];
   issueWarranty: string | null;
+  extraWork: BillExtraWork[];
   billShow: BillShow | null;
   customer: { name: string; email: string; phone: string | null } | null;
   /** Bank transfers the customer uploaded and the shop verified. */

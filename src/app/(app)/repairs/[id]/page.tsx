@@ -25,6 +25,8 @@ import { DEVICE_TYPES } from "@/lib/status";
 import { formatDate } from "@/lib/utils";
 import { PaymentCard } from "./payment-card";
 import { RepairIssueCard } from "./issue-card";
+import { ExtraWorkCard } from "./extra-work-card";
+import { forCustomer, toExtraWorkView } from "@/lib/extra-work";
 
 export const metadata: Metadata = {
   title: "Repair details",
@@ -47,6 +49,7 @@ export default async function RepairDetailPage({
     include: {
       statusUpdates: { orderBy: { createdAt: "desc" } },
       issues: { orderBy: { reportedAt: "asc" } },
+      extraWork: { orderBy: { reportedAt: "desc" } },
       payments: { orderBy: { createdAt: "desc" }, take: 1 },
       customer: { select: { completedRepairs: true } },
     },
@@ -80,7 +83,10 @@ export default async function RepairDetailPage({
 
   // Newest first in the cards — the one that needs a decision sits on top.
   const issueCards = [...ticket.issues].reverse();
-  const issuePending = ticket.issues.some((i) => i.status === "PENDING");
+  const extraWork = ticket.extraWork.map((w) => forCustomer(toExtraWorkView(w)));
+  const issuePending =
+    ticket.issues.some((i) => i.status === "PENDING") ||
+    extraWork.some((w) => w.status === "PENDING");
 
   // Ask for a review once the repair is done — but only the first time.
   const done = DONE_TICKET_STATUSES.includes(ticket.status);
@@ -161,6 +167,11 @@ export default async function RepairDetailPage({
           ticketStatus={ticket.status}
           issue={issue}
         />
+      ))}
+
+      {/* Other problems we found — the one waiting for an answer on top */}
+      {extraWork.map((work) => (
+        <ExtraWorkCard key={work.id} ticketStatus={ticket.status} work={work} />
       ))}
 
       {/* How did we do? — only on finished repairs not yet reviewed */}
