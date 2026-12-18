@@ -614,11 +614,7 @@ export default async function AdminTicketDetailPage({
       <div className="grid gap-4 lg:grid-cols-5">
         <div className="min-w-0 space-y-4 lg:col-span-3">
           <section id="extra-work" className="min-w-0 scroll-mt-20 rounded-3xl bg-card p-5 sm:p-6">
-            <h2 className="font-display text-lg font-extrabold">Found another problem</h2>
-            <p className="mt-1 mb-4 text-sm text-muted-foreground">
-              Another fault that isn&apos;t our doing and wasn&apos;t part of the job? Don&apos;t fix
-              it yet: quote it, and the customer approves or declines.
-            </p>
+            <h2 className="mb-4 font-display text-lg font-extrabold">Found another problem</h2>
             <ExtraWorkPanel
               ticketId={ticket.id}
               status={ticket.status}

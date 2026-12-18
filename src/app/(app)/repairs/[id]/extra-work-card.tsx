@@ -89,9 +89,9 @@ export function ExtraWorkCard({
   switch (work.status) {
     case "APPROVED":
       return (
-        <Settled tone="success" title="You approved the extra repair">
+        <Settled tone="success" title="Extra repair approved">
           <p>
-            {work.solution}. {formatLKR(work.price ?? 0)} is added to your bill.
+            {work.solution}: {formatLKR(work.price ?? 0)}
           </p>
         </Settled>
       );
@@ -99,31 +99,25 @@ export function ExtraWorkCard({
       return (
         <Settled tone="muted" title="Not repaired, as you asked">
           <p className="whitespace-pre-wrap">{work.problem}</p>
-          <p>We&apos;ll only do the repair you asked for. Tell us any time if you change your mind.</p>
         </Settled>
       );
     case "INSPECT_DECLINED":
       return (
         <Settled tone="muted" title="Not inspected, as you asked">
           <p className="whitespace-pre-wrap">{work.problem}</p>
-          <p>We&apos;ll only do the repair you asked for. Tell us any time if you change your mind.</p>
         </Settled>
       );
     case "UNFIXABLE":
       return (
-        <Settled tone="muted" title="We checked the other problem: it can't be fixed">
+        <Settled tone="muted" title="The other problem can't be fixed">
           <p className="whitespace-pre-wrap">{work.finding}</p>
-          <p>We&apos;re carrying on with the repair you asked for.</p>
         </Settled>
       );
     case "INSPECTING":
       return closed ? null : (
         <Settled tone="primary" title="We're inspecting the other problem">
           <p className="whitespace-pre-wrap">{work.problem}</p>
-          <p>
-            We&apos;ll tell you what&apos;s wrong, the fix and the price before doing anything.
-            {fee ? ` The inspection fee of ${formatLKR(fee)} is on your bill.` : ""}
-          </p>
+          {fee ? <p>Inspection fee: {formatLKR(fee)}</p> : null}
         </Settled>
       );
   }
@@ -136,26 +130,14 @@ export function ExtraWorkCard({
       <CardHeader>
         <CardTitle className="font-display flex items-center gap-2 text-lg text-warning">
           <SearchCheck className="size-5" />
-          {asking
-            ? "We found another problem: can we inspect it?"
-            : work.inspection
-              ? "We checked the other problem: your approval needed"
-              : "We found another problem: your approval needed"}
+          {asking ? "Another problem found: can we inspect it?" : "Another problem: approve the fix?"}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
-        <p className="text-muted-foreground">
-          This isn&apos;t part of the repair you asked for, so we won&apos;t do anything without your
-          OK. Your repair is on hold until you answer.
-        </p>
         <div className="space-y-3">
           <Field label="What we noticed">{work.problem}</Field>
           {asking ? (
             <>
-              <p>
-                We&apos;d like to inspect it to find the cause. Then we&apos;ll tell you the fix and
-                the price, and you decide.
-              </p>
               <Amount label="Inspection fee" value={fee ? formatLKR(fee) : "Free"} />
             </>
           ) : (

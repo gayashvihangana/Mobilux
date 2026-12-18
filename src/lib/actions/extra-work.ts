@@ -7,7 +7,8 @@ import { actionPermission, actionUser } from "@/lib/auth-guard";
 import { can } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
-import { sendEmail } from "@/lib/email";
+import { after } from "next/server";
+import { emailConfigured, sendEmail } from "@/lib/email";
 import { SITE_URL } from "@/lib/config";
 import {
   parseParts,
@@ -24,8 +25,13 @@ import {
   extraWorkBillLabel,
   inspectionBillLabel,
   inspectionCharged,
+  extraWorkWhatsApp,
   partNames,
+  toExtraWorkView,
 } from "@/lib/extra-work";
+import { whatsappHref } from "@/lib/phone";
+import { getShopInfo } from "@/lib/settings";
+import { trackUrl } from "@/lib/track-qr";
 import { formatLKR } from "@/lib/utils";
 import type { TicketFormState } from "@/lib/actions/tickets";
 
@@ -84,6 +90,55 @@ function revalidateRepair(ticketId: string) {
   revalidatePath(`/repairs/${ticketId}`);
   revalidatePath("/dashboard");
   revalidatePath("/track");
+}
+
+// What "Ask the customer" and "Send fix and price" answer with: besides
+// success, how the customer heard (their account, email) and the WhatsApp
+// message written out for staff to send.
+export type ExtraWorkSentState =
+  | (NonNullable<TicketFormState> & {
+      whatsapp?: string | null;
+      notified?: boolean;
+      emailed?: boolean;
+    })
+  | null;
+
+// wa.me link to the customer's number with the question written out; null
+// when the repair has no phone number.
+async function whatsappLink(workId: string): Promise<string | null> {
+  const work = await prisma.extraWork.findUnique({
+    where: { id: workId },
+    include: {
+      ticket: {
+        select: {
+          id: true,
+          ticketNumber: true,
+          customerId: true,
+          customerName: true,
+          customerPhone: true,
+          trackToken: true,
+          brand: true,
+          model: true,
+          customer: { select: { name: true, phone: true } },
+        },
+      },
+    },
+  });
+  if (!work) return null;
+  const t = work.ticket;
+  const phone = t.customerPhone || t.customer?.phone || null;
+  if (!phone) return null;
+  const shop = await getShopInfo();
+  const name = t.customer?.name ?? t.customerName ?? "";
+  const text = extraWorkWhatsApp({
+    work: toExtraWorkView(work),
+    firstName: name.trim().split(/\s+/)[0] || "there",
+    deviceName: deviceNameOf(t),
+    ticketNumber: t.ticketNumber,
+    shopName: shop.name,
+    link: t.customerId ? `${SITE_URL}/repairs/${t.id}` : trackUrl(t.trackToken),
+  });
+  return text ? whatsappHref(phone, text) : null;
 }
 
 // Money the customer agreed to joins the repair's own price, so the board,
@@ -160,9 +215,9 @@ const reportSchema = z.discriminatedUnion("mode", [
 ]);
 
 export async function reportExtraWork(
-  _prev: TicketFormState,
+  _prev: ExtraWorkSentState,
   formData: FormData,
-): Promise<TicketFormState> {
+): Promise<ExtraWorkSentState> {
   const actor = await actionPermission("repair:issue");
   if (!actor) return { error: "Not authorized." };
 
@@ -216,7 +271,7 @@ export async function reportExtraWork(
     ? `${input.problem} We'd like to inspect it to find the cause, then tell you the fix and price before doing anything. ${fee ? `Inspection fee ${formatLKR(fee)}.` : "Checking it is free."} The repair is on hold until you answer.`
     : `${input.problem} We suggest: ${input.solution}. Extra cost ${formatLKR(input.price)}. We won't do it unless you approve, and the repair is on hold until you answer.`;
 
-  await prisma.$transaction(async (tx) => {
+  const createdId = await prisma.$transaction(async (tx) => {
     const created = await tx.extraWork.create({
       data: {
         ticketId: ticket.id,
@@ -241,10 +296,12 @@ export async function reportExtraWork(
       ticketNumber: ticket.ticketNumber,
       ...(inspect ? { inspectionFee: fee ?? 0 } : { price: input.price }),
     });
+    return created.id;
   });
 
+  const emailed = !!ticket.customer?.email && emailConfigured();
   if (ticket.customer?.email) {
-    await sendEmail({
+    const mail: Parameters<typeof sendEmail>[0] = {
       to: ticket.customer.email,
       subject: title,
       heading: `We found another problem on your ${deviceName}.`,
@@ -267,11 +324,20 @@ export async function reportExtraWork(
           : "We won't fix it without your approval. Your repair is on hold until you tell us: approve it, or decline and we'll finish only the original repair.",
       ],
       cta: { label: inspect ? "Allow or decline" : "Approve or decline", url: `${SITE_URL}/repairs/${ticket.id}` },
+    };
+    // Sent after the reply: a slow mail server must never hold the button.
+    after(async () => {
+      await sendEmail(mail);
     });
   }
 
   revalidateRepair(ticket.id);
-  return { success: true };
+  return {
+    success: true,
+    whatsapp: await whatsappLink(createdId),
+    notified: !!ticket.customerId,
+    emailed,
+  };
 }
 
 // ── After inspecting ────────────────────────────────────────────────
@@ -302,9 +368,9 @@ const quoteSchema = z.object({
 
 // Inspected: send what we found, the fix, the parts and the price.
 export async function quoteExtraWork(
-  _prev: TicketFormState,
+  _prev: ExtraWorkSentState,
   formData: FormData,
-): Promise<TicketFormState> {
+): Promise<ExtraWorkSentState> {
   const actor = await actionPermission("repair:issue");
   if (!actor) return { error: "Not authorized." };
 
@@ -356,8 +422,9 @@ export async function quoteExtraWork(
     });
   });
 
+  const emailed = !!ticket.customer?.email && emailConfigured();
   if (ticket.customer?.email) {
-    await sendEmail({
+    const mail: Parameters<typeof sendEmail>[0] = {
       to: ticket.customer.email,
       subject: title,
       heading: `We checked the other problem on your ${deviceName}.`,
@@ -373,11 +440,20 @@ export async function quoteExtraWork(
         "We won't fix it without your approval. Your repair is on hold until you tell us: approve it, or decline and we'll finish only the original repair.",
       ],
       cta: { label: "Approve or decline", url: `${SITE_URL}/repairs/${ticket.id}` },
+    };
+    // Sent after the reply: a slow mail server must never hold the button.
+    after(async () => {
+      await sendEmail(mail);
     });
   }
 
   revalidateRepair(ticket.id);
-  return { success: true };
+  return {
+    success: true,
+    whatsapp: await whatsappLink(workId),
+    notified: !!ticket.customerId,
+    emailed,
+  };
 }
 
 const unfixableSchema = z.object({
